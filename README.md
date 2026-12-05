@@ -1,5 +1,14 @@
 # 🌿 CarbonWise – AI Carbon Intelligence Platform
 
+> **In one minute:** A multi-part carbon-intelligence platform concept connecting a Flutter mobile app, Spring Boot services, AI/ML services and IoT telemetry for consumer and city-scale sustainability use cases.
+>
+> **Who this is for:** Developers interested in sustainability software, mobile/backend integration, AI-assisted forecasting and IoT architecture.
+>
+> **Quick start:** Read the architecture and documentation links first; then start each component separately using its own setup instructions.
+>
+> **Explore:** Use the sections below to understand the project before opening the code or following the setup steps.
+
+
 > **One App, Two Layers** — Empowering consumers and city administrators with real-time carbon intelligence, AI-powered predictions, and smart appliance scheduling.
 
 ---
