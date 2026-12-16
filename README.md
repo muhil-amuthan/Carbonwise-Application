@@ -1,5 +1,11 @@
 # 🌿 CarbonWise – AI Carbon Intelligence Platform
 
+## 🔗 Project Links
+
+- **Live Demo:** Not publicly deployed yet. Use the local setup instructions in this README.
+- **Source Code:** [GitHub Repository](https://github.com/muhil-amuthan/Carbonwise-Application)
+- **Portfolio:** [Muhil Amuthan Portfolio](https://muhil-dev.vercel.app)
+
 > **In one minute:** A multi-part carbon-intelligence platform concept connecting a Flutter mobile app, Spring Boot services, AI/ML services and IoT telemetry for consumer and city-scale sustainability use cases.
 >
 > **Who this is for:** Developers interested in sustainability software, mobile/backend integration, AI-assisted forecasting and IoT architecture.
