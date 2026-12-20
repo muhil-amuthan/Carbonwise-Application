@@ -1,0 +1,17 @@
+# Minimal runtime dependencies for CarbonWise AI Flask inference service
+# Verified on Python 3.12.10 against saved_models/*.pkl (_sklearn_version == 1.9.0).
+# Training/EDA/test-only packages are intentionally excluded (see requirements.txt).
+
+Flask==3.0.3
+flask-cors==5.0.0
+numpy==2.4.6
+pandas==3.0.3
+scikit-learn==1.9.0
+scipy==1.17.1
+joblib==1.5.3
+python-dateutil==2.9.0.post0
+tzdata==2026.2
+threadpoolctl==3.6.0
+
+# Linux/Unix production WSGI server (not applicable on Windows; install waitress on Windows if needed)
+gunicorn==23.0.0; sys_platform != "win32"
