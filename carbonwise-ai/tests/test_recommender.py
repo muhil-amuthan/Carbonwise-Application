@@ -27,12 +27,19 @@ def test_selects_lowest_intensity_without_hardcoded_thresholds():
     # Best single hour: index 4 (04:00 - 05:00, 480.0)
     assert rec["best_hour"]["window"] == "04:00 - 05:00"
     assert rec["best_hour"]["averageIntensity"] == 480.0
+    assert rec["bestHour"] == rec["best_hour"]
     # Best 4h EV window: indices 3..6 -> mean(500, 480, 490, 510) = 495.0
     assert rec["best_charging_time"] == "03:00 - 07:00"
+    assert rec["bestChargingTime"] == rec["best_charging_time"]
     assert rec["ev_charger"]["averageIntensity"] == 495.0
+    assert rec["evCharger"] == rec["ev_charger"]
     # Best 2h appliance window: indices 4..5 -> mean(480, 490) = 485.0
     assert rec["best_appliance_time"] == "04:00 - 06:00"
+    assert rec["bestApplianceTime"] == rec["best_appliance_time"]
     assert rec["appliance"]["averageIntensity"] == 485.0
+    assert rec["applianceWindow"] == rec["appliance"]
+    assert rec["planningWindowHours"] == rec["planning_window_hours"] == 8
+    assert rec["summary"] == rec["text"]
     assert "30%" not in rec["text"]
 
 
@@ -49,7 +56,9 @@ def test_savings_math_against_window_average_baseline():
     assert rec["ev_charger"]["savingGco2eqPerKwh"] == expected_diff
     assert rec["ev_charger"]["estimatedCarbonSavingPercent"] == expected_pct
     assert rec["estimated_carbon_saving_percent"] == expected_pct
+    assert rec["estimatedCarbonSavingPercent"] == expected_pct
     assert rec["estimated_carbon_saving_gco2eq_kwh"] == expected_diff
+    assert rec["estimatedCarbonSavingGco2eqPerKwh"] == expected_diff
 
 
 def test_flat_forecast_reports_zero_savings_not_fabricated_percent():
@@ -116,8 +125,17 @@ def test_missing_or_invalid_forecasts_return_unavailable():
         res = r.get_recommendation(bad)
         assert res["status"] == "unavailable"
         assert res["best_charging_time"] == "Not available"
+        assert res["bestChargingTime"] == "Not available"
         assert res["best_appliance_time"] == "Not available"
+        assert res["bestApplianceTime"] == "Not available"
+        assert res["bestHour"] is None
+        assert res["evCharger"] is None
+        assert res["applianceWindow"] is None
         assert res["estimated_carbon_saving_percent"] is None
+        assert res["estimatedCarbonSavingPercent"] is None
+        assert res["estimatedCarbonSavingGco2eqPerKwh"] is None
+        assert res["planningWindowHours"] == 0
+        assert res["summary"] == res["text"]
 
     # Direct device call without forecast data must return unavailable (never mock window)
     dev_no_pred = r.get_recommendation_for_device("EV_CHARGER")
@@ -170,6 +188,16 @@ def test_api_recommendation_supports_6_12_24h_and_validates_inputs():
         assert pred_body["bestApplianceTime"] != "Not available"
         assert pred_body["baselineMethod"] == "window_average"
         assert pred_body["estimatedCarbonSavingPercent"] == body["estimatedCarbonSavingPercent"]
+        details = pred_body["recommendationDetails"]
+        assert details["bestChargingTime"] == details["best_charging_time"]
+        assert details["bestApplianceTime"] == details["best_appliance_time"]
+        assert details["bestHour"] == details["best_hour"]
+        assert details["evCharger"] == details["ev_charger"]
+        assert details["applianceWindow"] == details["appliance"]
+        assert details["estimatedCarbonSavingPercent"] == details["estimated_carbon_saving_percent"]
+        assert details["estimatedCarbonSavingGco2eqPerKwh"] == details["estimated_carbon_saving_gco2eq_kwh"]
+        assert details["planningWindowHours"] == details["planning_window_hours"] == hours
+        assert details["summary"] == details["text"]
 
     # Too short forecast for 4h EV_CHARGER -> 503 unavailable
     short_resp = client.get("/api/recommendation?device=EV_CHARGER&hours=1")

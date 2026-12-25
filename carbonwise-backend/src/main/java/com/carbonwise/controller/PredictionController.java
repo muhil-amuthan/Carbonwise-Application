@@ -1,11 +1,15 @@
 package com.carbonwise.controller;
 
+import com.carbonwise.dto.DeviceRecommendationDTO;
 import com.carbonwise.dto.PredictionDTO;
 import com.carbonwise.service.PredictionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
@@ -18,22 +22,22 @@ public class PredictionController {
 
     @GetMapping("/1h")
     public ResponseEntity<PredictionDTO> get1h() {
-        return ResponseEntity.ok(predictionService.getPrediction(1));
+        return toPredictionResponse(predictionService.getPrediction(1));
     }
 
     @GetMapping("/6h")
     public ResponseEntity<PredictionDTO> get6h() {
-        return ResponseEntity.ok(predictionService.getPrediction(6));
+        return toPredictionResponse(predictionService.getPrediction(6));
     }
 
     @GetMapping("/12h")
     public ResponseEntity<PredictionDTO> get12h() {
-        return ResponseEntity.ok(predictionService.getPrediction(12));
+        return toPredictionResponse(predictionService.getPrediction(12));
     }
 
     @GetMapping("/24h")
     public ResponseEntity<PredictionDTO> get24h() {
-        return ResponseEntity.ok(predictionService.getPrediction(24));
+        return toPredictionResponse(predictionService.getPrediction(24));
     }
 
     @GetMapping("/live")
@@ -44,11 +48,18 @@ public class PredictionController {
     }
 
     @GetMapping("/recommendation")
-    public ResponseEntity<Map<String, Object>> getRecommendation(
+    public ResponseEntity<DeviceRecommendationDTO> getRecommendation(
             @RequestParam(defaultValue = "general") String device,
             @RequestParam(defaultValue = "24") int hours) {
-        Map<String, Object> rec = predictionService.getRecommendation(device, hours);
-        boolean ok = "ok".equals(rec.get("status"));
-        return ResponseEntity.status(ok ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE).body(rec);
+        DeviceRecommendationDTO dto = predictionService.getRecommendation(device, hours);
+        boolean ok = dto != null && "ok".equalsIgnoreCase(dto.getStatus());
+        return ResponseEntity.status(ok ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE).body(dto);
+    }
+
+    private static ResponseEntity<PredictionDTO> toPredictionResponse(PredictionDTO dto) {
+        if (dto == null || "unavailable".equalsIgnoreCase(dto.getStatus())) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(dto);
+        }
+        return ResponseEntity.ok(dto);
     }
 }

@@ -124,21 +124,31 @@ class CarbonRecommender:
         """Recommend best single hour, EV charging window, and appliance window."""
         points = self._parse_valid_points(prediction)
         if not points:
+            unavailable_text = (
+                "Valid forecast data is unavailable. Cannot calculate optimal "
+                "operating windows or carbon savings."
+            )
             return {
                 "status": "unavailable",
                 "best_charging_time": "Not available",
                 "best_appliance_time": "Not available",
+                "bestChargingTime": "Not available",
+                "bestApplianceTime": "Not available",
                 "best_hour": None,
+                "bestHour": None,
                 "ev_charger": None,
+                "evCharger": None,
                 "appliance": None,
+                "applianceWindow": None,
                 "baseline": None,
                 "estimated_carbon_saving_percent": None,
+                "estimatedCarbonSavingPercent": None,
                 "estimated_carbon_saving_gco2eq_kwh": None,
+                "estimatedCarbonSavingGco2eqPerKwh": None,
                 "planning_window_hours": 0,
-                "text": (
-                    "Valid forecast data is unavailable. Cannot calculate optimal "
-                    "operating windows or carbon savings."
-                ),
+                "planningWindowHours": 0,
+                "text": unavailable_text,
+                "summary": unavailable_text,
             }
 
         baseline_intensity = sum(val for _, val in points) / len(points)
@@ -186,30 +196,42 @@ class CarbonRecommender:
             summary = "Valid forecast data is insufficient to determine a schedule."
 
         primary = ev_window or appliance_window or best_hour
+        best_charging_str = ev_window["window"] if ev_window else "Not available"
+        best_appliance_str = (
+            appliance_window["window"] if appliance_window else "Not available"
+        )
+        baseline_info = {
+            "method": self.BASELINE_METHOD,
+            "intensity": round(baseline_intensity, 2),
+            "unit": "gCO2eq/kWh",
+            "hoursConsidered": len(points),
+        }
+        saving_pct = primary["estimatedCarbonSavingPercent"] if primary else None
+        saving_gco2 = primary["savingGco2eqPerKwh"] if primary else None
 
         return {
             "status": "ok",
-            "best_charging_time": ev_window["window"] if ev_window else "Not available",
-            "best_appliance_time": (
-                appliance_window["window"] if appliance_window else "Not available"
-            ),
+            # Legacy snake_case keys (preserved for existing Python consumers/tests)
+            "best_charging_time": best_charging_str,
+            "best_appliance_time": best_appliance_str,
             "best_hour": best_hour,
             "ev_charger": ev_window,
             "appliance": appliance_window,
-            "baseline": {
-                "method": self.BASELINE_METHOD,
-                "intensity": round(baseline_intensity, 2),
-                "unit": "gCO2eq/kWh",
-                "hoursConsidered": len(points),
-            },
-            "estimated_carbon_saving_percent": (
-                primary["estimatedCarbonSavingPercent"] if primary else None
-            ),
-            "estimated_carbon_saving_gco2eq_kwh": (
-                primary["savingGco2eqPerKwh"] if primary else None
-            ),
+            "baseline": baseline_info,
+            "estimated_carbon_saving_percent": saving_pct,
+            "estimated_carbon_saving_gco2eq_kwh": saving_gco2,
             "planning_window_hours": len(points),
             "text": summary,
+            # Canonical camelCase keys aligned with Spring Boot DTOs
+            "bestChargingTime": best_charging_str,
+            "bestApplianceTime": best_appliance_str,
+            "bestHour": best_hour,
+            "evCharger": ev_window,
+            "applianceWindow": appliance_window,
+            "estimatedCarbonSavingPercent": saving_pct,
+            "estimatedCarbonSavingGco2eqPerKwh": saving_gco2,
+            "planningWindowHours": len(points),
+            "summary": summary,
         }
 
     def get_recommendation_for_device(

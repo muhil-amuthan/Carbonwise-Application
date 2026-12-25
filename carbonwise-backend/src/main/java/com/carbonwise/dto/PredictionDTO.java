@@ -1,7 +1,11 @@
 package com.carbonwise.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.List;
 import java.util.Map;
@@ -13,6 +17,8 @@ import java.util.Map;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class PredictionDTO {
     private String id;
+    private String status;
+    private String error;
     private String predictedAt;
     private String referenceTimestamp;
     private String dataSource;
@@ -30,7 +36,7 @@ public class PredictionDTO {
     private Double baselineIntensity;
     private String baselineMethod;
     private Double estimatedCarbonSavingPercent;
-    private Map<String, Object> recommendationDetails;
+    private RecommendationDetails recommendationDetails;
 
     @Data
     @NoArgsConstructor
@@ -40,17 +46,79 @@ public class PredictionDTO {
     public static class DataPoint {
         private String time;
         private Double predictedIntensity;
+        /** Inter-tree spread (gCO2eq/kWh) emitted by the Random Forest inference API. */
+        private Double predictionStd;
+        /**
+         * Deprecated legacy field; stays null unless explicitly provided by an upstream feed.
+         * Never fabricated or derived from predictionStd.
+         */
+        @Deprecated
+        private Double confidence;
         private Integer horizonHours;
         private Boolean isRecursive;
         private String forecastStrategy;
         private String modelArtifact;
         private String weatherSource;
-        private Double predictionStd;
         private Map<String, Double> blendWeights;
         private Double directModelPrediction;
         private Double persistencePrediction;
         private Double blendedPrediction;
-        /** Legacy optional field; null when Flask emits predictionStd instead. */
-        private Double confidence;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class RecommendationDetails {
+        private String status;
+        @JsonAlias("best_charging_time")
+        private String bestChargingTime;
+        @JsonAlias("best_appliance_time")
+        private String bestApplianceTime;
+        @JsonAlias("best_hour")
+        private RecommendationWindow bestHour;
+        @JsonAlias("ev_charger")
+        private RecommendationWindow evCharger;
+        @JsonAlias("appliance")
+        private RecommendationWindow applianceWindow;
+        private BaselineInfo baseline;
+        @JsonAlias("estimated_carbon_saving_percent")
+        private Double estimatedCarbonSavingPercent;
+        @JsonAlias("estimated_carbon_saving_gco2eq_kwh")
+        private Double estimatedCarbonSavingGco2eqPerKwh;
+        @JsonAlias("planning_window_hours")
+        private Integer planningWindowHours;
+        @JsonAlias("text")
+        private String summary;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class RecommendationWindow {
+        private String window;
+        private String startTime;
+        private String endTime;
+        private Integer durationHours;
+        private Double averageIntensity;
+        private Double baselineIntensity;
+        private String baselineMethod;
+        private Double savingGco2eqPerKwh;
+        private Double estimatedCarbonSavingPercent;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class BaselineInfo {
+        private String method;
+        private Double intensity;
+        private String unit;
+        private Integer hoursConsidered;
     }
 }

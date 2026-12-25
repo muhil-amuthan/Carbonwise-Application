@@ -1,10 +1,12 @@
 package com.carbonwise.service;
 
 import com.carbonwise.ai.AiServiceClient;
+import com.carbonwise.dto.DeviceRecommendationDTO;
 import com.carbonwise.dto.PredictionDTO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -21,7 +23,12 @@ public class PredictionService {
         return aiServiceClient.getLiveStatus();
     }
 
-    public Map<String, Object> getRecommendation(String device, int hours) {
-        return aiServiceClient.getRecommendation(device, hours);
+    public DeviceRecommendationDTO getRecommendation(String deviceType, int hours) {
+        return aiServiceClient.getRecommendation(deviceType, hours);
+    }
+
+    public Map<String, Object> getSpatialInterpolation(
+            List<Map<String, Object>> sensorData, int gridResolution) {
+        return aiServiceClient.getSpatialInterpolation(sensorData, gridResolution);
     }
 }
