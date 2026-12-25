@@ -8,7 +8,7 @@ class CarbonGauge extends StatelessWidget {
   const CarbonGauge({
     super.key,
     required this.intensity,
-    this.maxValue = 600,
+    this.maxValue = 800,
   });
 
   @override

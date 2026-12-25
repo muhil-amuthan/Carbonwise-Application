@@ -16,14 +16,15 @@ class DeviceProvider extends ChangeNotifier {
 
   Future<void> fetchDevices() async {
     _isLoading = true;
+    _error = null;
     notifyListeners();
 
     try {
       _devices = await _repository.fetchDevices();
-      _isLoading = false;
-      notifyListeners();
+      _error = null;
     } catch (e) {
       _error = e.toString();
+    } finally {
       _isLoading = false;
       notifyListeners();
     }
@@ -67,22 +68,20 @@ class DeviceProvider extends ChangeNotifier {
 
   Future<bool> toggleDevice(String id) async {
     final index = _devices.indexWhere((d) => d.id == id);
-    if (index != -1) {
-      final current = _devices[index];
-      _devices[index] = Device(
-        id: current.id,
-        userId: current.userId,
-        name: current.name,
-        type: current.type,
-        powerRating: current.powerRating,
-        isActive: !current.isActive,
-        isScheduled: current.isScheduled,
-        scheduleId: current.scheduleId,
-        customLocation: current.customLocation,
-        createdAt: current.createdAt,
-      );
+    if (index == -1) return false;
+
+    final current = _devices[index];
+    final nextState = !current.isActive;
+    try {
+      final updated = await _repository.updateDevice(id, {'isActive': nextState});
+      _devices[index] = updated;
+      _error = null;
       notifyListeners();
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
     }
-    return true;
   }
 }

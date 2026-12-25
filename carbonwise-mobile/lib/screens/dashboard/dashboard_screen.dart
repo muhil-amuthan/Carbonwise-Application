@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/carbon_provider.dart';
+import '../../providers/prediction_provider.dart';
+import '../../providers/sensor_provider.dart';
 import '../../widgets/carbon_gauge.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -64,6 +66,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<CarbonProvider>().fetchLiveIntensity();
+      context.read<PredictionProvider>().fetchPrediction24h();
+      context.read<SensorProvider>().fetchLiveSensorData();
     });
   }
 
@@ -74,7 +78,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       appBar: _buildAppBar(),
       body: RefreshIndicator(
         color: AppTheme.primaryGreen,
-        onRefresh: () async => context.read<CarbonProvider>().fetchLiveIntensity(),
+        onRefresh: () async {
+          await Future.wait([
+            context.read<CarbonProvider>().fetchLiveIntensity(),
+            context.read<PredictionProvider>().fetchPrediction24h(),
+            context.read<SensorProvider>().fetchLiveSensorData(),
+          ]);
+        },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -170,6 +180,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildLiveSystemHeader() {
+    final carbonProvider = context.watch<CarbonProvider>();
+    final sensorProvider = context.watch<SensorProvider>();
+    final hasLiveGrid = carbonProvider.liveIntensity != null;
+    final sensorCount = sensorProvider.liveData.length;
+    final statusColor = (hasLiveGrid || sensorCount > 0) ? AppTheme.primaryGreen : AppTheme.primaryYellow;
+    final statusLabel = hasLiveGrid
+        ? 'LIVE GRID FEED CONNECTED'
+        : (sensorCount > 0 ? 'LIVE SENSORS CONNECTED' : 'NO LIVE FEED • HISTORICAL PROXY');
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -182,33 +201,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: AppTheme.primaryGreen,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(color: AppTheme.primaryGreen, blurRadius: 6, spreadRadius: 1),
-                      ],
+              Flexible(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: statusColor,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(color: statusColor, blurRadius: 6, spreadRadius: 1),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'TELEMETRY ONLINE',
-                    style: TextStyle(color: AppTheme.primaryGreen, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.8),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        statusLabel,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: statusColor, fontSize: 10.5, fontWeight: FontWeight.bold, letterSpacing: 0.6),
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.06),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Text('24 SENSORS ACTIVE', style: TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w600)),
+                child: Text(
+                  '$sensorCount LIVE SENSORS',
+                  style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),
@@ -235,24 +263,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildKPICardsGrid() {
+    final carbon = context.watch<CarbonProvider>().liveIntensity;
+    final pred = context.watch<PredictionProvider>().prediction24h;
+    final nextForecast = (pred != null && pred.dataPoints.isNotEmpty)
+        ? pred.dataPoints.first.predictedIntensity
+        : null;
+    final intensityText = carbon != null
+        ? '${carbon.intensity.toStringAsFixed(0)} g'
+        : (nextForecast != null ? '${nextForecast.toStringAsFixed(0)} g*' : 'N/A');
+    final intensityTrend = carbon != null
+        ? 'Live DB reading'
+        : (nextForecast != null ? 'Forecast (proxy)' : 'Unavailable');
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            'Enterprise KPIs below are illustrative scenario figures (*forecast values come from ML proxy model).',
+            style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.45)),
+          ),
+        ),
         Row(
           children: [
             Expanded(
               child: _buildKPICard(
-                title: 'TOTAL FOOTPRINT',
+                title: 'TOTAL FOOTPRINT (SAMPLE)',
                 value: '1,284 t',
-                sub: 'CO₂e this month',
-                trend: '↓ 8.4%',
-                trendColor: AppTheme.primaryGreen,
+                sub: 'Illustrative CO₂e',
+                trend: 'Scenario data',
+                trendColor: Colors.white54,
                 icon: Icons.cloud_outlined,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _buildKPICard(
-                title: 'CARBON REDUCTION',
+                title: 'CARBON TARGET (SAMPLE)',
                 value: '18.6%',
                 sub: 'vs baseline target',
                 trend: 'Target: 25%',
@@ -268,20 +316,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Expanded(
               child: _buildKPICard(
                 title: 'GRID INTENSITY',
-                value: '412 g',
+                value: intensityText,
                 sub: 'CO₂ / kWh',
-                trend: 'Clean window in 2h',
-                trendColor: AppTheme.primaryYellow,
+                trend: intensityTrend,
+                trendColor: carbon != null ? AppTheme.primaryGreen : AppTheme.primaryYellow,
                 icon: Icons.bolt_outlined,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _buildKPICard(
-                title: 'SUSTAINABILITY BUDGET',
+                title: 'BUDGET (SAMPLE)',
                 value: '₹1.10 Cr',
-                sub: '₹94.4L invested',
-                trend: 'ROI 2.3y',
+                sub: 'Illustrative capex',
+                trend: 'Optimizer demo',
                 trendColor: AppTheme.primaryGreen,
                 icon: Icons.account_balance_wallet_outlined,
               ),
@@ -336,9 +384,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildLiveGaugeSection() {
-    return Consumer<CarbonProvider>(
-      builder: (context, provider, _) {
-        final val = provider.liveIntensity?.intensity ?? 412.0;
+    return Consumer2<CarbonProvider, PredictionProvider>(
+      builder: (context, provider, predProvider, _) {
+        final live = provider.liveIntensity;
+        final pred = predProvider.prediction24h;
+        final forecastVal = (pred != null && pred.dataPoints.isNotEmpty)
+            ? pred.dataPoints.first.predictedIntensity
+            : null;
+        final displayVal = live?.intensity ?? forecastVal;
+        final badgeColor = live != null ? AppTheme.primaryGreen : AppTheme.primaryYellow;
+        final badgeLabel = live != null
+            ? 'LIVE gCO₂/kWh'
+            : (forecastVal != null ? 'PROXY FORECAST' : 'UNAVAILABLE');
+        final subtitle = live != null
+            ? 'Recorded Grid Intensity Reading'
+            : (forecastVal != null
+                ? 'All-India National Grid Proxy (Not Live Telemetry)'
+                : 'No live grid telemetry feed configured');
+
         return Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -351,36 +414,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('REAL-TIME GRID INTENSITY', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
-                      SizedBox(height: 2),
-                      Text('National / Regional Grid Mix Integration', style: TextStyle(fontSize: 10, color: Colors.white38)),
-                    ],
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('GRID CARBON INTENSITY', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
+                        const SizedBox(height: 2),
+                        Text(subtitle, style: const TextStyle(fontSize: 10, color: Colors.white54)),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: AppTheme.primaryGreen.withOpacity(0.15),
+                      color: badgeColor.withOpacity(0.15),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Text('LIVE gCO₂/kWh', style: TextStyle(color: AppTheme.primaryGreen, fontSize: 10, fontWeight: FontWeight.bold)),
+                    child: Text(badgeLabel, style: TextStyle(color: badgeColor, fontSize: 10, fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
-              CarbonGauge(intensity: val),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildSubMixIndicator('Solar & Wind', '52%', AppTheme.primaryGreen),
-                  _buildSubMixIndicator('Hydroelectric', '18%', AppTheme.primaryCyan),
-                  _buildSubMixIndicator('Natural Gas', '16%', AppTheme.primaryYellow),
-                  _buildSubMixIndicator('Coal/Thermal', '14%', Colors.redAccent),
-                ],
-              ),
+              if (displayVal != null)
+                CarbonGauge(intensity: displayVal)
+              else
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 28),
+                  child: Text(
+                    'Grid carbon intensity data is currently unavailable.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white60, fontSize: 12),
+                  ),
+                ),
+              if (live != null) ...[
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildSubMixIndicator('Solar & Wind', '${live.solarWindPercent.toStringAsFixed(0)}%', AppTheme.primaryGreen),
+                    _buildSubMixIndicator('Hydroelectric', '${live.hydroPercent.toStringAsFixed(0)}%', AppTheme.primaryCyan),
+                    _buildSubMixIndicator('Natural Gas', '${live.gasPercent.toStringAsFixed(0)}%', AppTheme.primaryYellow),
+                    _buildSubMixIndicator('Coal/Thermal', '${live.coalPercent.toStringAsFixed(0)}%', Colors.redAccent),
+                  ],
+                ),
+              ],
             ],
           ),
         );
@@ -600,27 +678,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildQuickActionsSection() {
     final actions = [
       {
-        'title': 'Shift EV Fleet Charging to 14:00',
-        'desc': 'Grid carbon intensity drops to 286 gCO₂/kWh. Potential saving: 18.4 kg CO₂ per charge cycle.',
+        'title': 'Shift EV Fleet Charging (Sample Action)',
+        'desc': 'Illustrative scenario: shift flexible charging toward lower-carbon forecast windows shown on the Prediction tab.',
         'btn': 'Schedule Shift',
         'route': '/scheduler',
         'icon': Icons.ev_station,
         'color': AppTheme.primaryGreen,
       },
       {
-        'title': 'Rooftop Solar Peak Available (68%)',
-        'desc': 'Excess on-site solar generation. Ramp up heavy furnace batch heating now to avoid grid power.',
+        'title': 'Inspect High-Load Equipment (Sample)',
+        'desc': 'Illustrative scenario: schedule flexible batch loads during forecasted low-intensity hours.',
         'btn': 'Optimize Loads',
         'route': '/appliances',
         'icon': Icons.solar_power,
         'color': AppTheme.primaryCyan,
       },
       {
-        'title': 'Production Line A Spike Detected',
-        'desc': 'Anomalous surge of +14% energy draw detected. Recommended calibration inspection.',
-        'btn': 'Inspect Device',
-        'route': '/appliances',
-        'icon': Icons.warning_amber,
+        'title': 'Review Prediction Forecast',
+        'desc': 'Check the latest ML-generated forecast (All-India national grid proxy) before dispatching heavy loads.',
+        'btn': 'View Forecast',
+        'route': '/prediction',
+        'icon': Icons.analytics_outlined,
         'color': AppTheme.primaryYellow,
       },
     ];

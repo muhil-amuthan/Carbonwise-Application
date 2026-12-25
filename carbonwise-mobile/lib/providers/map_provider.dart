@@ -19,14 +19,16 @@ class MapProvider extends ChangeNotifier {
 
   Future<void> fetchCarbonHeatmap() async {
     _isLoading = true;
+    _error = null;
     notifyListeners();
 
     try {
       _heatmapData = await _repository.fetchCarbonHeatmap();
-      _isLoading = false;
-      notifyListeners();
+      _error = null;
     } catch (e) {
+      _heatmapData = [];
       _error = e.toString();
+    } finally {
       _isLoading = false;
       notifyListeners();
     }
@@ -37,6 +39,7 @@ class MapProvider extends ChangeNotifier {
       _sensorLocations = await _repository.fetchSensorLocations();
       notifyListeners();
     } catch (e) {
+      _sensorLocations = [];
       _error = e.toString();
       notifyListeners();
     }
@@ -57,10 +60,12 @@ class MapProvider extends ChangeNotifier {
       _heatmapData = results[0];
       _sensorLocations = results[1];
       _highRiskZones = results[2];
-      _isLoading = false;
-      notifyListeners();
     } catch (e) {
+      _heatmapData = [];
+      _sensorLocations = [];
+      _highRiskZones = [];
       _error = e.toString();
+    } finally {
       _isLoading = false;
       notifyListeners();
     }

@@ -14,7 +14,7 @@ public class CarbonMapper {
             .gasPercent(entity.getGasPercent())
             .coalPercent(entity.getCoalPercent())
             .status(entity.getStatus())
-            .timestamp(entity.getTimestamp().toString())
+            .timestamp(entity.getTimestamp() != null ? entity.getTimestamp().toString() : null)
             .build();
     }
 }

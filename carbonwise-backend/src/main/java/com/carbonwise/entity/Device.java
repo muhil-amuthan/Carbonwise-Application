@@ -45,4 +45,11 @@ public class Device {
     @CreatedDate
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    @PrePersist
+    protected void onCreate() {
+        if (createdAt == null) createdAt = LocalDateTime.now();
+        if (isActive == null) isActive = false;
+        if (isScheduled == null) isScheduled = false;
+    }
 }

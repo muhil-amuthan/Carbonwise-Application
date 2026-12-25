@@ -52,7 +52,7 @@
 | Maps | Google Maps SDK |
 | Notifications | Firebase Cloud Messaging |
 | Cloud Storage | Firebase Storage |
-| Deployment | Render (Backend), Railway (Database), Firebase |
+| Deployment | Render (Backend & AI Service), Render PostgreSQL (Database), Android APK |
 
 ## Mobile App Architecture (Flutter)
 

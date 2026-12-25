@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -38,15 +39,20 @@ public class SecurityConfig {
                     response.setContentType("application/json");
                     response.getWriter().write("{\"status\":401,\"error\":\"Unauthorized\",\"message\":\"Full authentication is required to access this resource\"}");
                 })
+                .accessDeniedHandler((request, response, accessDeniedException) -> {
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json");
+                    response.getWriter().write("{\"status\":403,\"error\":\"Forbidden\",\"message\":\"Access denied\"}");
+                })
             )
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/", "/error", "/favicon.ico").permitAll()
+                .requestMatchers("/", "/error", "/favicon.ico", "/health", "/api/health").permitAll()
                 .requestMatchers("/api/auth/**").permitAll()
-                .requestMatchers("/api/sensor/**").permitAll()
-                .requestMatchers("/api/gis/**").permitAll()
-                .requestMatchers("/api/notifications/**").permitAll()
-                .requestMatchers("/api/prediction/**").permitAll()
-                .requestMatchers("/api/consumer/carbon/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/sensor/data").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/sensor/live").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/gis/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/prediction/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/consumer/carbon/**").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("SYSTEM_ADMIN")
                 .anyRequest().authenticated()
             )
@@ -65,4 +71,4 @@ public class SecurityConfig {
             AuthenticationConfiguration config) throws Exception {
         return config.getAuthenticationManager();
     }
-}
+}

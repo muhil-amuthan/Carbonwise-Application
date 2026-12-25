@@ -7,4 +7,5 @@ import java.util.List;
 public interface ScheduleRepository extends JpaRepository<Schedule, String> {
     List<Schedule> findByUserId(String userId);
     List<Schedule> findByDeviceId(String deviceId);
+    List<Schedule> findByStatus(String status);
 }

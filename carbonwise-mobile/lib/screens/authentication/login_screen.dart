@@ -20,9 +20,8 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    // Default editable credentials as required
-    _emailController = TextEditingController(text: 'user@carbonwise.com');
-    _passwordController = TextEditingController(text: 'user123');
+    _emailController = TextEditingController();
+    _passwordController = TextEditingController();
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final authProvider = context.read<AuthProvider>();

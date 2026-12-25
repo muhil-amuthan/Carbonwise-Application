@@ -1,80 +1,54 @@
 package com.carbonwise.controller;
 
+import com.carbonwise.entity.Notification;
+import com.carbonwise.exception.ResourceNotFoundException;
+import com.carbonwise.repository.NotificationRepository;
+import com.carbonwise.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDateTime;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/notifications")
 @RequiredArgsConstructor
 public class NotificationController {
 
-    private final List<Map<String, Object>> mockNotifications = new ArrayList<>(List.of(
-        Map.of(
-            "id", "notif-1",
-            "userId", "user-1",
-            "title", "Optimal Green Charging Active",
-            "message", "Grid carbon intensity is currently low (118 gCO₂/kWh). Excellent time to charge EV.",
-            "type", "GRID_CLEAN",
-            "isRead", false,
-            "createdAt", LocalDateTime.now().minusMinutes(25).toString()
-        ),
-        Map.of(
-            "id", "notif-2",
-            "userId", "user-1",
-            "title", "AI Scheduled Smart Cycle",
-            "message", "Smart Washing Machine scheduled for 1:30 PM today during peak renewable window.",
-            "type", "BEST_CHARGING",
-            "isRead", false,
-            "createdAt", LocalDateTime.now().minusHours(2).toString()
-        ),
-        Map.of(
-            "id", "notif-3",
-            "userId", "user-1",
-            "title", "Air Quality Normal",
-            "message", "All localized IoT environmental sensors are online and within clean thresholds.",
-            "type", "DEVICE_COMPLETED",
-            "isRead", true,
-            "createdAt", LocalDateTime.now().minusHours(5).toString()
-        ),
-        Map.of(
-            "id", "notif-4",
-            "userId", "user-1",
-            "title", "Daily Carbon Savings Report Ready",
-            "message", "You reduced your carbon footprint by 30% yesterday. View your full report now.",
-            "type", "DAILY_REPORT",
-            "isRead", true,
-            "createdAt", LocalDateTime.now().minusDays(1).toString()
-        )
-    ));
+    private final NotificationRepository notificationRepository;
 
     @GetMapping
-    public ResponseEntity<List<Map<String, Object>>> getNotifications() {
-        return ResponseEntity.ok(mockNotifications);
+    public ResponseEntity<List<Map<String, Object>>> getNotifications(Authentication authentication) {
+        String userId = SecurityUtils.requireAuthenticatedUserId(authentication);
+        List<Map<String, Object>> result = notificationRepository.findByUserId(userId).stream()
+            .map(this::toMap)
+            .collect(Collectors.toList());
+        return ResponseEntity.ok(result);
     }
 
     @PutMapping("/{id}/read")
-    public ResponseEntity<Void> markAsRead(@PathVariable String id) {
-        for (int i = 0; i < mockNotifications.size(); i++) {
-            Map<String, Object> n = mockNotifications.get(i);
-            if (id.equals(n.get("id"))) {
-                mockNotifications.set(i, Map.of(
-                    "id", n.get("id"),
-                    "userId", n.get("userId"),
-                    "title", n.get("title"),
-                    "message", n.get("message"),
-                    "type", n.get("type"),
-                    "isRead", true,
-                    "createdAt", n.get("createdAt")
-                ));
-                break;
-            }
-        }
+    public ResponseEntity<Void> markAsRead(@PathVariable String id, Authentication authentication) {
+        Notification notification = notificationRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Notification not found"));
+        SecurityUtils.requireOwnershipOrAdmin(authentication, notification.getUserId());
+        notification.setIsRead(true);
+        notificationRepository.save(notification);
         return ResponseEntity.ok().build();
+    }
+
+    private Map<String, Object> toMap(Notification n) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", n.getId());
+        m.put("userId", n.getUserId());
+        m.put("title", n.getTitle());
+        m.put("message", n.getMessage());
+        m.put("type", n.getType());
+        m.put("isRead", Boolean.TRUE.equals(n.getIsRead()));
+        m.put("createdAt", n.getCreatedAt() != null ? n.getCreatedAt().toString() : null);
+        return m;
     }
 }

@@ -1,7 +1,7 @@
 # CarbonWise – Database Schema
 
 ## Overview
-PostgreSQL database with 15 tables supporting carbon tracking, IoT sensor data, AI predictions, device scheduling, and reporting.
+PostgreSQL 15+ database (14 tables in canonical [schema.sql](carbonwise-backend/sql/schema.sql)) supporting carbon tracking, IoT sensor data, AI predictions, device scheduling, and reporting. Incremental non-destructive upgrades live in `carbonwise-backend/sql/migrations/`.
 
 ---
 
@@ -209,14 +209,28 @@ Logs (audit)
 
 ## Performance Indexes
 
+See [carbonwise-backend/sql/schema.sql](carbonwise-backend/sql/schema.sql) and [V2__constraints_and_indexes.sql](carbonwise-backend/sql/migrations/V2__constraints_and_indexes.sql):
+
 ```sql
-CREATE INDEX idx_devices_user ON devices(user_id);
-CREATE INDEX idx_schedules_user ON schedules(user_id);
-CREATE INDEX idx_schedules_device ON schedules(device_id);
-CREATE INDEX idx_carbon_timestamp ON carbon_intensity(timestamp);
-CREATE INDEX idx_sensor_data_sensor ON sensor_data(sensor_id);
-CREATE INDEX idx_sensor_data_timestamp ON sensor_data(timestamp);
-CREATE INDEX idx_notifications_user ON notifications(user_id);
-CREATE INDEX idx_reports_user ON reports(user_id);
-CREATE INDEX idx_sensors_city ON sensors(city_id);
+CREATE INDEX IF NOT EXISTS idx_devices_user ON devices(user_id);
+CREATE INDEX IF NOT EXISTS idx_devices_type ON devices(type);
+CREATE INDEX IF NOT EXISTS idx_schedules_user ON schedules(user_id);
+CREATE INDEX IF NOT EXISTS idx_schedules_device ON schedules(device_id);
+CREATE INDEX IF NOT EXISTS idx_schedules_status_start ON schedules(status, start_time);
+CREATE INDEX IF NOT EXISTS idx_carbon_timestamp ON carbon_intensity(timestamp);
+CREATE INDEX IF NOT EXISTS idx_carbon_region_timestamp ON carbon_intensity(region, timestamp);
+CREATE INDEX IF NOT EXISTS idx_sensor_data_sensor ON sensor_data(sensor_id);
+CREATE INDEX IF NOT EXISTS idx_sensor_data_sensor_timestamp ON sensor_data(sensor_id, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_sensor_data_timestamp ON sensor_data(timestamp);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON notifications(user_id, is_read);
+CREATE INDEX IF NOT EXISTS idx_reports_user_type ON reports(user_id, type);
+CREATE INDEX IF NOT EXISTS idx_sensors_city ON sensors(city_id);
+CREATE INDEX IF NOT EXISTS idx_carbon_history_user_timestamp ON carbon_history(user_id, timestamp DESC);
 ```
+
+## Backup & Safety Considerations
+
+- Never drop or truncate production tables or reset `carbon_intensity` / `sensor_data` records during migrations.
+- Set `SPRING_JPA_DDL_AUTO=validate` in production after applying `schema.sql` / migrations.
+- Enable automated daily backups and point-in-time recovery (PITR) on Render PostgreSQL.

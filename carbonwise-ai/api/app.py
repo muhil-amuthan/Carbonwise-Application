@@ -32,6 +32,28 @@ DEFAULT_ALLOWED_ORIGINS: List[Union[str, re.Pattern]] = [
 ]
 
 
+def _parse_positive_int_env(name: str, default: int, *, min_value: int = 1, max_value: int = None) -> int:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning("Invalid integer for %s=%r; using default %d", name, raw, default)
+        return default
+    if value < min_value or (max_value is not None and value > max_value):
+        logger.warning(
+            "Out-of-range value for %s=%d (expected >= %d%s); using default %d",
+            name,
+            value,
+            min_value,
+            f" and <= {max_value}" if max_value is not None else "",
+            default,
+        )
+        return default
+    return value
+
+
 def _load_allowed_origins() -> List[Union[str, re.Pattern]]:
     raw = os.getenv("ALLOWED_ORIGINS", "").strip()
     if not raw:
@@ -42,15 +64,18 @@ def _load_allowed_origins() -> List[Union[str, re.Pattern]]:
         if not token or token == "*":
             continue
         if token.startswith("^"):
-            origins.append(re.compile(token))
+            try:
+                origins.append(re.compile(token))
+            except re.error as exc:
+                logger.warning("Ignoring invalid regex in ALLOWED_ORIGINS (%r): %s", token, exc)
         else:
             origins.append(token)
     return origins
 
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = int(
-    os.getenv("MAX_CONTENT_LENGTH_BYTES", str(1 * 1024 * 1024))
+app.config["MAX_CONTENT_LENGTH"] = _parse_positive_int_env(
+    "MAX_CONTENT_LENGTH_BYTES", 1 * 1024 * 1024, min_value=1024
 )
 CORS(
     app,
@@ -100,7 +125,7 @@ def get_prediction(hours):
         context = None
         if request.method == "POST":
             context = request.get_json(silent=True)
-            if context is None:
+            if not isinstance(context, dict):
                 return jsonify({"error": "Invalid or missing JSON body."}), 400
 
         prediction = predictor.predict(hours, context=context)
@@ -170,7 +195,9 @@ def get_recommendation():
         if not isinstance(body, dict):
             return jsonify({"error": "Invalid or missing JSON body."}), 400
         if "device" in body and body["device"] is not None:
-            device_type = body["device"]
+            if not isinstance(body["device"], str) or not body["device"].strip():
+                return jsonify({"error": "'device' must be a non-empty string."}), 400
+            device_type = body["device"].strip()
         if "hours" in body and body["hours"] is not None:
             raw_post_hours = body["hours"]
             if (
@@ -253,10 +280,12 @@ def spatial_interpolation():
 @app.route("/health", methods=["GET"])
 def health():
     is_ready = predictor.is_ready
+    dataset_available = os.path.isfile(predictor.dataset_path)
     payload = {
         "status": "healthy" if is_ready else "degraded",
         "service": "carbonwise-ai",
         "modelLoaded": is_ready,
+        "datasetAvailable": dataset_available,
         "modelType": type(predictor.model).__name__ if is_ready else None,
         "featureCount": len(predictor.features),
         "directHorizonsLoaded": sorted(predictor.direct_models.keys()),
@@ -269,5 +298,5 @@ def health():
 
 if __name__ == "__main__":
     host = os.getenv("AI_SERVER_HOST", "0.0.0.0")
-    port = int(os.getenv("AI_SERVER_PORT", "5000"))
+    port = _parse_positive_int_env("AI_SERVER_PORT", 5000, min_value=1, max_value=65535)
     app.run(host=host, port=port, debug=False)

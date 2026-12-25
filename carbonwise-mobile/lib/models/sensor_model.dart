@@ -21,14 +21,16 @@ class Sensor {
 
   factory Sensor.fromJson(Map<String, dynamic> json) {
     return Sensor(
-      id: json['id'],
-      cityId: json['cityId'],
-      name: json['name'],
-      type: json['type'],
-      latitude: (json['latitude'] as num).toDouble(),
-      longitude: (json['longitude'] as num).toDouble(),
+      id: json['id']?.toString() ?? '',
+      cityId: json['cityId']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      type: json['type']?.toString() ?? '',
+      latitude: (json['latitude'] as num?)?.toDouble() ?? 0.0,
+      longitude: (json['longitude'] as num?)?.toDouble() ?? 0.0,
       isActive: json['isActive'] ?? true,
-      lastReading: DateTime.parse(json['lastReading']),
+      lastReading: json['lastReading'] != null
+          ? (DateTime.tryParse(json['lastReading'].toString()) ?? DateTime.fromMillisecondsSinceEpoch(0))
+          : DateTime.fromMillisecondsSinceEpoch(0),
     );
   }
 }
@@ -54,13 +56,15 @@ class SensorData {
 
   factory SensorData.fromJson(Map<String, dynamic> json) {
     return SensorData(
-      sensorId: json['sensorId'],
-      co2: (json['co2'] as num).toDouble(),
-      pm25: (json['pm25'] as num).toDouble(),
-      pm10: (json['pm10'] as num).toDouble(),
-      temperature: (json['temperature'] as num).toDouble(),
-      humidity: (json['humidity'] as num).toDouble(),
-      timestamp: DateTime.parse(json['timestamp']),
+      sensorId: json['sensorId']?.toString() ?? '',
+      co2: (json['co2'] as num?)?.toDouble() ?? 0.0,
+      pm25: (json['pm25'] as num?)?.toDouble() ?? 0.0,
+      pm10: (json['pm10'] as num?)?.toDouble() ?? 0.0,
+      temperature: (json['temperature'] as num?)?.toDouble() ?? 0.0,
+      humidity: (json['humidity'] as num?)?.toDouble() ?? 0.0,
+      timestamp: json['timestamp'] != null
+          ? (DateTime.tryParse(json['timestamp'].toString()) ?? DateTime.now())
+          : DateTime.now(),
     );
   }
 }

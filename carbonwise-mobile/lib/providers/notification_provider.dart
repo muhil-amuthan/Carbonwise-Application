@@ -18,15 +18,16 @@ class NotificationProvider extends ChangeNotifier {
 
   Future<void> fetchNotifications() async {
     _isLoading = true;
+    _error = null;
     notifyListeners();
 
     try {
       _notifications = await _repository.fetchNotifications();
       _unreadCount = _notifications.where((n) => !n.isRead).length;
-      _isLoading = false;
-      notifyListeners();
+      _error = null;
     } catch (e) {
       _error = e.toString();
+    } finally {
       _isLoading = false;
       notifyListeners();
     }
@@ -37,14 +38,15 @@ class NotificationProvider extends ChangeNotifier {
       await _repository.markAsRead(notificationId);
       final index = _notifications.indexWhere((n) => n.id == notificationId);
       if (index != -1) {
+        final existing = _notifications[index];
         _notifications[index] = CarbonNotification(
-          id: _notifications[index].id,
-          userId: _notifications[index].userId,
-          type: _notifications[index].type,
-          title: _notifications[index].title,
-          message: _notifications[index].message,
+          id: existing.id,
+          userId: existing.userId,
+          type: existing.type,
+          title: existing.title,
+          message: existing.message,
           isRead: true,
-          createdAt: _notifications[index].createdAt,
+          createdAt: existing.createdAt,
         );
         _unreadCount = _notifications.where((n) => !n.isRead).length;
         notifyListeners();
@@ -57,7 +59,7 @@ class NotificationProvider extends ChangeNotifier {
 
   Future<void> markAllAsRead() async {
     try {
-      await _repository.markAllAsRead();
+      await _repository.markAllAsRead(_notifications);
       _notifications = _notifications.map((n) => CarbonNotification(
         id: n.id,
         userId: n.userId,
@@ -68,7 +70,11 @@ class NotificationProvider extends ChangeNotifier {
         createdAt: n.createdAt,
       )).toList();
       _unreadCount = 0;
+      _error = null;
       notifyListeners();
-    } catch (_) {}
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+    }
   }
 }

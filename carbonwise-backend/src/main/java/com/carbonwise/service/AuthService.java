@@ -1,9 +1,7 @@
 package com.carbonwise.service;
 
 import com.carbonwise.dto.AuthDTO;
-import com.carbonwise.dto.UserDTO;
 import com.carbonwise.entity.User;
-import com.carbonwise.exception.ResourceNotFoundException;
 import com.carbonwise.exception.UnauthorizedException;
 import com.carbonwise.exception.UserAlreadyExistsException;
 import com.carbonwise.mapper.UserMapper;
@@ -19,6 +17,8 @@ import java.time.LocalDateTime;
 @Service
 @RequiredArgsConstructor
 public class AuthService {
+
+    private static final String DEFAULT_SIGNUP_ROLE = "CONSUMER";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -51,6 +51,14 @@ public class AuthService {
         authValidation.validateRegister(request);
         String normalizedEmail = request.getEmail().trim().toLowerCase();
 
+        // Prevent self-registration privilege escalation (CITY_ADMIN / SYSTEM_ADMIN require admin provisioning).
+        String requestedRole = request.getRole() == null ? DEFAULT_SIGNUP_ROLE : request.getRole().trim().toUpperCase();
+        if (!DEFAULT_SIGNUP_ROLE.equals(requestedRole)) {
+            throw new IllegalArgumentException(
+                "Self-registration is only permitted for CONSUMER accounts."
+            );
+        }
+
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new UserAlreadyExistsException("An account with this email already exists. Please login.");
         }
@@ -59,7 +67,7 @@ public class AuthService {
             .name(request.getName().trim())
             .email(normalizedEmail)
             .password(passwordEncoder.encode(request.getPassword()))
-            .role(request.getRole() != null ? request.getRole() : "CONSUMER")
+            .role(DEFAULT_SIGNUP_ROLE)
             .isVerified(false)
             .createdAt(LocalDateTime.now())
             .build();
@@ -79,31 +87,36 @@ public class AuthService {
     }
 
     public boolean verifyOTP(String email, String otp) {
-        User user = userRepository.findByEmail(email.trim().toLowerCase())
-            .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        user.setIsVerified(true);
-        user.setUpdatedAt(LocalDateTime.now());
-        userRepository.save(user);
-        return true;
+        // Do not silently mark accounts verified without a real OTP generation/validation store.
+        throw new IllegalStateException(
+            "OTP verification service is not configured in this environment."
+        );
     }
 
     public void forgotPassword(String email) {
-        // Find user to verify existence; password reset email can be sent asynchronously
-        userRepository.findByEmail(email.trim().toLowerCase());
+        // Intentionally avoids account enumeration and does not fake email delivery when SMTP is unconfigured.
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("Email is required");
+        }
+        throw new IllegalStateException(
+            "Password reset email delivery is not configured in this environment."
+        );
     }
 
     public AuthDTO.AuthResponse refreshToken(String refreshToken) {
+        if (!jwtUtil.validateRefreshToken(refreshToken)) {
+            throw new UnauthorizedException("Invalid or expired refresh token.");
+        }
         String userId = jwtUtil.extractUserId(refreshToken);
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new UnauthorizedException("Invalid refresh token."));
 
         return AuthDTO.AuthResponse.builder()
             .token(jwtUtil.generateToken(user.getId(), user.getRole()))
-            .refreshToken(refreshToken)
+            .refreshToken(jwtUtil.generateRefreshToken(user.getId()))
             .userId(user.getId())
             .role(user.getRole())
             .user(userMapper.toDTO(user))
             .build();
     }
 }
-

@@ -171,3 +171,23 @@ def test_prediction_parity_after_caching():
     for h, vals in expected.items():
         got = [dp["predictedIntensity"] for dp in client.get(f"/api/prediction/{h}h").get_json()["dataPoints"]]
         assert got == vals
+
+
+def test_app_env_parsing_and_strict_body_validation(monkeypatch):
+    from api.app import _load_allowed_origins, _parse_positive_int_env
+
+    # Invalid regex must not crash origin loader; wildcard "*" must be ignored
+    monkeypatch.setenv("ALLOWED_ORIGINS", "*,^[invalid(,https://carbonwise.in")
+    origins = _load_allowed_origins()
+    assert origins == ["https://carbonwise.in"]
+
+    # Invalid/out-of-range numeric env vars fall back safely
+    monkeypatch.setenv("TEST_PORT_ENV", "not-a-number")
+    assert _parse_positive_int_env("TEST_PORT_ENV", 5000, min_value=1, max_value=65535) == 5000
+    monkeypatch.setenv("TEST_PORT_ENV", "99999")
+    assert _parse_positive_int_env("TEST_PORT_ENV", 5000, min_value=1, max_value=65535) == 5000
+
+    client = app.test_client()
+    assert client.post("/api/prediction/6h", json=[1, 2, 3]).status_code == 400
+    assert client.post("/api/recommendation", json={"device": 123, "prediction": {"data_points": []}}).status_code == 400
+    assert client.get("/health").get_json()["datasetAvailable"] is True

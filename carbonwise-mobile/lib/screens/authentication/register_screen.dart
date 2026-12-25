@@ -25,11 +25,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   void initState() {
     super.initState();
-    // Default editable fields as requested
-    _nameController = TextEditingController(text: 'Muhil');
-    _emailController = TextEditingController(text: 'user@carbonwise.com');
-    _passwordController = TextEditingController(text: 'user123');
-    _confirmPasswordController = TextEditingController(text: 'user123');
+    _nameController = TextEditingController();
+    _emailController = TextEditingController();
+    _passwordController = TextEditingController();
+    _confirmPasswordController = TextEditingController();
   }
 
   @override
@@ -153,27 +152,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // Role Dropdown
+                // Role is fixed to CONSUMER for self-registration (admin roles require provisioning)
                 DropdownButtonFormField<String>(
                   value: _selectedRole,
                   dropdownColor: AppTheme.cardDark,
                   style: const TextStyle(color: Colors.white),
                   decoration: const InputDecoration(
-                    labelText: 'Select Role',
+                    labelText: 'Account Role',
                     prefixIcon: Icon(Icons.badge_outlined),
                   ),
                   items: const [
                     DropdownMenuItem(
                       value: AppConstants.roleConsumer,
                       child: Text('Consumer', style: TextStyle(color: Colors.white)),
-                    ),
-                    DropdownMenuItem(
-                      value: AppConstants.roleCityAdmin,
-                      child: Text('City Admin', style: TextStyle(color: Colors.white)),
-                    ),
-                    DropdownMenuItem(
-                      value: AppConstants.roleSystemAdmin,
-                      child: Text('System Admin', style: TextStyle(color: Colors.white)),
                     ),
                   ],
                   onChanged: (v) {
@@ -192,7 +183,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   style: const TextStyle(color: Colors.white),
                   decoration: InputDecoration(
                     labelText: 'Password',
-                    hintText: 'Min 6 characters',
+                    hintText: 'Min 8 characters',
                     prefixIcon: const Icon(Icons.lock_outlined),
                     suffixIcon: IconButton(
                       icon: Icon(
@@ -202,7 +193,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                     ),
                   ),
-                  validator: (v) => (v != null && v.length >= 6) ? null : 'Min 6 characters',
+                  validator: (v) => (v != null && v.length >= 8) ? null : 'Min 8 characters',
                 ),
                 const SizedBox(height: 16),
 

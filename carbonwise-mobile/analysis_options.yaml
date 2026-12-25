@@ -5,6 +5,9 @@ analyzer:
     # Don't fail builds on unused elements; keep them as warnings.
     unused_element: warning
     unused_import: warning
+  exclude:
+    - build/**
+    - android/**
   language:
     strict-casts: false
     strict-raw-types: false

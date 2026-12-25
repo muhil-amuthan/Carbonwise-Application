@@ -1,168 +1,96 @@
 # CarbonWise – Deployment Guide
 
-## Architecture
+## Target Production Architecture
 
+```text
+Flutter Android App (APK)
+        │  HTTPS (JWT)
+        ▼
+Spring Boot Backend (Render Docker Web Service)
+   ├── Render PostgreSQL (managed PostgreSQL 15+)
+   ├── Python Flask AI Service (Render Docker Web Service, Gunicorn)
+   └── Optional MQTT Broker (TLS 8883) ◄── Raspberry Pi Gateway ◄── ESP32 Nodes
 ```
-Android App → HTTPS → Spring Boot API
-                        ├── PostgreSQL DB (Railway)
-                        ├── AI Prediction API (Render)
-                        └── MQTT Broker (Self-hosted)
-                                └── ESP32 / Raspberry Pi
-                                        └── Environmental Sensors
-```
+
+A Render Blueprint is provided at [render.yaml](render.yaml). Do **not** deploy without reviewing secrets in the Render dashboard.
 
 ---
 
-## Prerequisites
+## 1. Render PostgreSQL
 
-- Java 17+
-- Flutter 3.x
-- Python 3.9+
-- PostgreSQL 15+
-- Docker (optional)
-
----
-
-## 1. Backend (Spring Boot) – Render
-
-### Environment Variables
-```
-JWT_SECRET=your-production-secret-key
-MAIL_USERNAME=your-email@gmail.com
-MAIL_PASSWORD=your-email-password
-AI_SERVER_URL=https://ai.carbonwise.in
-MQTT_BROKER=tcp://mqtt.carbonwise.in
-```
-
-### Docker Build
-```bash
-cd carbonwise-backend
-docker build -t carbonwise-backend .
-docker run -p 8080:8080 carbonwise-backend
-```
-
-### Render Deployment
-1. Connect GitHub repository
-2. Set runtime: Java 17
-3. Root directory: `carbonwise-backend`
-
-Build command: `mvn clean package -DskipTests`
-
-Start command: `java -jar target/carbonwise-backend-1.0.0.jar`
-4. Set environment variables in Render dashboard
-5. Deploy
-
----
-
-## 2. Database (PostgreSQL) – Railway
-
-1. Create PostgreSQL instance on Railway
-2. Set connection string in backend environment:
-   ```
-   spring.datasource.url=jdbc:postgresql://railway-host:5432/carbonwise
-   spring.datasource.username=carbonwise
-   spring.datasource.password=<railway-password>
-   ```
-3. Run schema:
+1. Provision a PostgreSQL instance on Render (`carbonwise-postgres`).
+2. Apply the idempotent schema before starting the backend with `SPRING_JPA_DDL_AUTO=validate`:
    ```bash
-   psql -f carbonwise-backend/sql/schema.sql
+   psql "<RENDER_EXTERNAL_DB_URL>" -f carbonwise-backend/sql/schema.sql
    ```
+   For existing databases, apply only incremental scripts in `carbonwise-backend/sql/migrations/` — never drop or reset tables.
+3. Convert Render's connection string (`postgresql://host:5432/db`) to JDBC format for Spring Boot:
+   ```
+   SPRING_DATASOURCE_URL=jdbc:postgresql://<host>:<port>/<db>?sslmode=require
+   ```
+4. Enable scheduled backups / PITR in Render PostgreSQL settings.
 
 ---
 
-## 3. AI Server – Render / Custom
+## 2. Python Flask AI Service (`carbonwise-ai/`) — Render
 
-```bash
-cd carbonwise-ai
-pip install -r requirements.txt
-python api/app.py
-```
-
-### Docker
-```bash
-docker build -t carbonwise-ai .
-docker run -p 5000:5000 carbonwise-ai
-```
+- **Dockerfile:** [carbonwise-ai/Dockerfile](carbonwise-ai/Dockerfile)
+- **Dependencies:** `requirements-runtime.txt` (pinned, verified on Python 3.12 against all 5 `saved_models/*.pkl` artifacts)
+- **WSGI Startup Command:**
+  ```bash
+  gunicorn --bind 0.0.0.0:${PORT:-5000} --workers ${WEB_CONCURRENCY:-1} --threads ${GUNICORN_THREADS:-2} --timeout 60 --access-logfile - --error-logfile - api.app:app
+  ```
+- **Health Check:** `GET /health`
+- **Memory Requirement:** Measured peak RSS is **~445 MB** with 1 worker and all 5 RF models loaded. Use **at least 1 GB RAM** (`starter`/`standard` plan recommended). Do **not** set `WEB_CONCURRENCY > 1` on 512 MB instances.
+- **Environment Variables:** `PORT`, `WEB_CONCURRENCY=1`, `GUNICORN_THREADS=2`, `LOG_LEVEL=INFO`, `MAX_CONTENT_LENGTH_BYTES=1048576`, `ALLOWED_ORIGINS` (explicit comma-separated origins, no `*`).
 
 ---
 
-## 4. Mobile App (Flutter) – Firebase
+## 3. Spring Boot Backend (`carbonwise-backend/`) — Render
 
-### Build
-```bash
-cd carbonwise-mobile
-flutter build apk --release
-```
+- **Dockerfile:** [carbonwise-backend/Dockerfile](carbonwise-backend/Dockerfile) (runs `mvn -B clean package` including unit tests, runs as non-root user, includes `curl` healthcheck)
+- **Health Check:** `GET /health` (checks DB `SELECT 1` + AI `/health`)
+- **Required Environment Variables:**
+  - `SPRING_PROFILES_ACTIVE=prod`
+  - `SPRING_DATASOURCE_URL=jdbc:postgresql://...`
+  - `SPRING_DATASOURCE_USERNAME`
+  - `SPRING_DATASOURCE_PASSWORD`
+  - `SPRING_JPA_DDL_AUTO=validate`
+  - `JWT_SECRET` (cryptographically random, ≥ 32 bytes / 256 bits)
+  - `AI_SERVER_URL=https://<your-ai-service>.onrender.com` (or Render internal URL)
+  - `AI_CONNECT_TIMEOUT_MS=5000`
+  - `AI_READ_TIMEOUT_MS=20000`
+  - `IOT_API_KEY` (required in production for `/api/sensor/data` ingestion)
+  - `MQTT_ENABLED=false` (set `true` only once a TLS MQTT broker is provisioned)
+  - `CORS_ALLOWED_ORIGIN_PATTERNS`
 
-### Firebase Setup
-1. Create Firebase project
-2. Add Android app with package name `com.carbonwise.app`
-3. Enable Firebase Cloud Messaging
-4. Enable Firebase Storage
-5. Download `google-services.json` to `android/app/`
+---
 
-### Play Store Deployment
-1. Generate signed APK:
+## 4. Flutter Android APK (`carbonwise-mobile/`)
+
+1. Pass production backend URL via `--dart-define` (defaults to Render HTTPS URL; no localhost in production):
    ```bash
-   flutter build appbundle --release
+   cd carbonwise-mobile
+   flutter pub get
+   flutter build apk --release --dart-define=API_BASE_URL=https://<your-backend>.onrender.com/api
    ```
-2. Create Google Play Console account
-3. Upload AAB to Play Store
-4. Set store listing, screenshots, descriptions
+2. Provide Google Maps key at build time via `MAPS_API_KEY` env var or `carbonwise-mobile/android/local.properties` (`MAPS_API_KEY=...`).
+3. For Play Store distribution, create a release keystore and gitignored `carbonwise-mobile/android/key.properties` (`keyAlias`, `keyPassword`, `storeFile`, `storePassword`), then build an AAB:
+   ```bash
+   flutter build appbundle --release --dart-define=API_BASE_URL=https://<your-backend>.onrender.com/api
+   ```
+   Without `key.properties`, Gradle falls back to debug signing (for CI/testing only).
 
 ---
 
-## 5. MQTT Broker
+## 5. Static Web Frontend (`frontend/`) — Optional Vercel Deployment
 
-### Self-hosted (VPS)
-```bash
-sudo apt-get install mosquitto mosquitto-clients
-# Configure /etc/mosquitto/mosquitto.conf
-sudo systemctl enable mosquitto
-sudo systemctl start mosquitto
-```
-
-### Cloud MQTT
-- AWS IoT Core
-- HiveMQ Cloud (free tier available)
+The static dashboard lives under `frontend/` (`index.html`, `app.js`, `styles.css`, `engine.js`, `industrial-ui.js`, `industrial.css`). If deployed to Vercel, set the root directory to `frontend`, update `API_BASE` in `frontend/app.js` to your deployed Spring Boot URL, and add the Vercel origin to `ALLOWED_ORIGINS` (Flask) and `CORS_ALLOWED_ORIGIN_PATTERNS` (Spring Boot).
 
 ---
 
-## 6. IoT Devices
+## 6. IoT Hardware & MQTT Broker
 
-### ESP32 Sensor Nodes
-1. Install Arduino IDE + ESP32 board support
-2. Install libraries: PubSubClient, DHT, ArduinoJson
-3. Configure WiFi and MQTT credentials
-4. Flash firmware via USB
-
-### Raspberry Pi Gateway
-1. Install Raspbian OS
-2. Install Python 3 + pip
-3. `pip install paho-mqtt`
-4. Run gateway script as systemd service
-
----
-
-## Development Phases
-
-| Phase | Feature | Timeline |
-|-------|---------|----------|
-| Phase 1 | Auth, Dashboard, Maps | 2 weeks |
-| Phase 2 | AI Prediction, Recommendation | 3 weeks |
-| Phase 3 | IoT Integration, MQTT | 2 weeks |
-| Phase 4 | Scheduling, Notifications, Reports | 2 weeks |
-| Phase 5 | Admin, Multi-city, Play Store | 2 weeks |
-
-**Total estimated: 11 weeks**
-
----
-
-## Monitoring & Maintenance
-
-- **Backend health:** `GET /health` endpoint
-- **AI server health:** `GET /health` endpoint
-- **Database:** Railway provides built-in monitoring
-- **MQTT:** Mosquitto logs
-- **Mobile crashes:** Firebase Crashlytics
-- **APM:** Consider New Relic or Datadog for production
+- Use **TLS port 8883** with `allow_anonymous false` and per-device credentials.
+- Supply ESP32 WiFi/MQTT credentials via gitignored `secrets.h`.
+- Run `carbonwise-iot/gateway/mqtt_gateway.py` with `MQTT_*`, `BACKEND_API_URL`, and `IOT_API_KEY` environment variables.

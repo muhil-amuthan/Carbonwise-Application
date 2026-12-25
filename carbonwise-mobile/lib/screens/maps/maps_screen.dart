@@ -46,7 +46,7 @@ class _MapsScreenState extends State<MapsScreen> {
             position: LatLng(lat, lng),
             infoWindow: InfoWindow(
               title: sensor['name']?.toString() ?? 'Sensor Node',
-              snippet: 'CO₂: ${sensor['co2'] ?? 400} ppm • Temp: ${sensor['temp'] ?? 28}°C',
+              snippet: 'CO₂: ${sensor['co2'] ?? 'N/A'} ppm • Temp: ${sensor['temp'] ?? 'N/A'}°C • ${sensor['status'] ?? 'UNKNOWN'}',
               onTap: () => setState(() => _selectedNode = sensor),
             ),
             icon: BitmapDescriptor.defaultMarkerWithHue(
@@ -170,6 +170,45 @@ class _MapsScreenState extends State<MapsScreen> {
             zoomControlsEnabled: false,
           ),
 
+          // Honest loading / error / empty telemetry banner
+          if (mapProvider.isLoading)
+            const Positioned(
+              top: 16,
+              left: 16,
+              child: Card(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                      SizedBox(width: 8),
+                      Text('Loading sensors...', style: TextStyle(fontSize: 11)),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else if (mapProvider.error != null ||
+              (mapProvider.sensorLocations.isEmpty && mapProvider.heatmapData.isEmpty && mapProvider.highRiskZones.isEmpty))
+            Positioned(
+              top: 16,
+              left: 16,
+              right: 84,
+              child: Card(
+                color: AppTheme.cardDark.withOpacity(0.92),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Text(
+                    mapProvider.error != null
+                        ? 'Sensor map data unavailable. Pull refresh to retry.'
+                        : 'No live IoT sensor readings reported yet.',
+                    style: const TextStyle(fontSize: 11, color: AppTheme.primaryYellow),
+                  ),
+                ),
+              ),
+            ),
+
           // Layer Control Buttons
           Positioned(
             top: 16,
@@ -272,7 +311,7 @@ class _MapsScreenState extends State<MapsScreen> {
                             const SizedBox(height: 4),
                             Text(
                               _selectedNode!['reason']?.toString() ??
-                                  'CO₂: ${_selectedNode!['co2'] ?? 400} ppm • Temp: ${_selectedNode!['temp'] ?? 28}°C',
+                                  'CO₂: ${_selectedNode!['co2'] ?? 'N/A'} ppm • Temp: ${_selectedNode!['temp'] ?? 'N/A'}°C',
                               style: const TextStyle(fontSize: 12, color: Colors.white70),
                             ),
                           ],

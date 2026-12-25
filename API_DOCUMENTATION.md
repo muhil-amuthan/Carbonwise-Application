@@ -1,291 +1,117 @@
 # CarbonWise – REST API Documentation
 
-## Base URL
-```
-Production: https://api.carbonwise.in
-Development: http://localhost:8080
-```
+## Base URLs
+
+- **Spring Boot Backend:** `https://carbonwise-application.onrender.com` (dev: `http://localhost:8080`)
+- **Python Flask AI Service:** internal / configured via `AI_SERVER_URL` (dev: `http://localhost:5000`)
 
 ## Authentication
-All endpoints (except `/api/auth/*`) require a JWT token in the `Authorization` header:
+
+Protected endpoints require a JWT **access** token:
+```http
+Authorization: Bearer <access_token>
 ```
-Authorization: Bearer <token>
-```
+Refresh tokens (`type: "refresh"`) are only accepted at `POST /api/auth/refresh` and rotate both access and refresh tokens.
 
 ---
 
-## 1. Authentication
+## 1. Health Checks
 
-### POST `/api/auth/login`
-Login with email and password.
-
-**Request:**
-```json
-{
-  "email": "user@example.com",
-  "password": "password123"
-}
-```
-
-**Response:**
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiJ9...",
-  "refreshToken": "eyJhbGciOiJIUzI1NiJ9...",
-  "userId": "uuid-string",
-  "role": "CONSUMER",
-  "user": {
-    "id": "uuid",
-    "name": "Muhil A",
-    "email": "user@example.com",
-    "role": "CONSUMER",
-    "isVerified": true
-  }
-}
-```
-
-### POST `/api/auth/register`
-Register a new user.
-
-**Request:**
-```json
-{
-  "name": "Muhil A",
-  "email": "user@example.com",
-  "password": "password123",
-  "role": "CONSUMER"
-}
-```
-
-**Roles:** `CONSUMER`, `CITY_ADMIN`
-
-### POST `/api/auth/verifyOTP`
-Verify email with OTP code.
-
-**Request:**
-```json
-{
-  "email": "user@example.com",
-  "otp": "123456"
-}
-```
-
-### POST `/api/auth/forgotPassword`
-Request password reset email.
-
-### POST `/api/auth/refresh`
-Refresh JWT token using refresh token.
+- **`GET /health`** & **`GET /api/health`** (Spring Boot, public) — checks DB (`SELECT 1`) and AI `/health`. Returns `200` (`healthy`/`degraded`) or `503` (`unhealthy`).
+- **`GET /health`** (Flask AI, public) — returns `modelLoaded`, `datasetAvailable`, `modelType`, `featureCount`, `directHorizonsLoaded`, `liveDataAvailable: false`.
 
 ---
 
-## 2. Consumer
+## 2. Authentication (`/api/auth/*`, public)
 
-### GET `/api/consumer/dashboard?userId=<id>`
-Get complete dashboard data including live carbon, stats, and recommendations.
-
-**Response:**
-```json
-{
-  "liveCarbon": { "intensity": 145, "solarWindPercent": 45, ... },
-  "totalCarbonSaved": 86.1,
-  "totalElectricityUsed": 350.0,
-  "renewablePercentage": 57.0,
-  "activeDevices": 4,
-  "bestChargingTime": "10:00 AM - 2:00 PM",
-  "bestApplianceTime": "11:00 AM - 1:00 PM"
-}
-```
-
-### GET `/api/consumer/carbon/live`
-Get current live carbon intensity.
-
-**Response:**
-```json
-{
-  "intensity": 145,
-  "solarWindPercent": 45,
-  "hydroPercent": 12,
-  "gasPercent": 28,
-  "coalPercent": 15,
-  "status": "CLEAN",
-  "timestamp": "2026-07-26T11:30:00"
-}
-```
-
-### GET `/api/consumer/carbon/history?days=30`
-Get historical carbon intensity data.
+- **`POST /api/auth/register`** — registers a **`CONSUMER`** account only (`CITY_ADMIN` / `SYSTEM_ADMIN` rejected with `400`). Password minimum length: **8 characters**.
+- **`POST /api/auth/login`** — returns `{ token, refreshToken, userId, role, user }`.
+- **`POST /api/auth/refresh`** — validates refresh token (`type: "refresh"`), rotates and returns `{ token, refreshToken, userId, role, user }`.
+- **`POST /api/auth/verifyOTP`** — returns `503` (`OTP verification service is not configured in this environment`).
+- **`POST /api/auth/forgotPassword`** — returns `503` (`Password reset email delivery is not configured in this environment`).
 
 ---
 
-## 3. Prediction
+## 3. Prediction & Recommendation (`/api/prediction/*`, public read)
 
-### GET `/api/prediction/6h`
-6-hour carbon intensity forecast from AI server.
+- **`GET /api/prediction/1h`** — recursive RF forecast (1 step).
+- **`GET /api/prediction/6h`** — direct RF 6h horizon model + recursive steps.
+- **`GET /api/prediction/12h`** — direct RF 12h horizon model + recursive steps.
+- **`GET /api/prediction/24h`** — validated 50/50 blend at step 24 (`0.5 * direct_24h + 0.5 * current_intensity`).
+- **`GET /api/prediction/live`** — returns **`503`** (`isLive: false`) honestly when no live grid feed is configured.
+- **`GET /api/prediction/recommendation?device=EV_CHARGER&hours=24`** — proxies Flask recommendation engine.
 
-### GET `/api/prediction/12h`
-12-hour forecast.
-
-### GET `/api/prediction/24h`
-24-hour forecast.
-
-**Response:**
+Flask response fields (preserved in Spring Boot `PredictionDTO`):
 ```json
 {
-  "id": "pred_6h_2026-07-26T11:30:00",
-  "predictedAt": "2026-07-26T11:30:00",
+  "id": "pred_24h_...",
+  "predictedAt": "...",
+  "referenceTimestamp": "...",
+  "dataSource": "historical_dataset",
+  "isLive": false,
+  "gridScope": "IN_NATIONAL_GRID_PROXY",
+  "weatherAssumedConstant": true,
+  "modelType": "RandomForestRegressor",
+  "directHorizonsUsed": [6, 12, 24],
   "dataPoints": [
-    { "time": "2026-07-26T12:00:00", "predictedIntensity": 120, "confidence": 0.85 },
-    ...
+    {
+      "time": "...",
+      "predictedIntensity": 709.82,
+      "horizonHours": 24,
+      "isRecursive": false,
+      "forecastStrategy": "direct_persistence_blend",
+      "modelArtifact": "random_forest_carbon_24h.pkl",
+      "weatherSource": "observed_at_origin",
+      "predictionStd": 10.45,
+      "blendWeights": { "direct": 0.5, "persistence": 0.5 },
+      "directModelPrediction": 703.26,
+      "persistencePrediction": 716.38,
+      "blendedPrediction": 709.82
+    }
   ],
-  "bestChargingTime": "10:00 - 14:00",
-  "bestApplianceTime": "10:00 - 12:00",
-  "recommendation": "Schedule heavy loads during peak solar hours."
+  "bestChargingTime": "...",
+  "bestApplianceTime": "...",
+  "recommendation": "...",
+  "recommendationStatus": "ok",
+  "baselineIntensity": 640.0,
+  "baselineMethod": "window_average",
+  "estimatedCarbonSavingPercent": 15.2,
+  "recommendationDetails": { ... }
 }
 ```
+Upstream AI failure or timeout returns HTTP **`503`** (`{ status: 503, error: "Service Unavailable", isLive: false, message }`) — never fabricated windows.
 
 ---
 
-## 4. Devices
+## 4. Consumer (`/api/consumer/*`)
 
-### POST `/api/device?userId=<id>`
-Add a smart device.
-
-**Request:**
-```json
-{
-  "name": "EV Charger",
-  "type": "EV_CHARGER",
-  "powerRating": 7.4
-}
-```
-
-**Types:** `SMART_PLUG`, `EV_CHARGER`, `AIR_CONDITIONER`, `WASHING_MACHINE`, `WATER_HEATER`
-
-### GET `/api/device?userId=<id>`
-List all devices for a user.
-
-### PUT `/api/device/{id}`
-Update device (toggle on/off, rename, etc).
-
-### DELETE `/api/device/{id}`
-Delete a device.
+- **`GET /api/consumer/dashboard`** *(JWT required, owner/admin only)* — queries real DB records, active devices, optional monthly report, and 24h forecast windows (`null` when unavailable).
+- **`GET /api/consumer/carbon/live`** *(public)* — latest DB `carbon_intensity` row or **`503`** (`isLive: false`) when none exists.
+- **`GET /api/consumer/carbon/history?days=30`** *(public, `1 <= days <= 365`)* — DB history rows.
 
 ---
 
-## 5. Scheduler
+## 5. Devices, Schedules, Reports, Notifications (JWT required, owner/admin enforced)
 
-### POST `/api/schedule`
-Create a schedule (manual or AI-recommended).
-
-**Request:**
-```json
-{
-  "deviceId": "uuid",
-  "userId": "uuid",
-  "startTime": "2026-07-26T10:00:00",
-  "endTime": "2026-07-26T14:00:00",
-  "isAiRecommended": true,
-  "estimatedCarbonSaving": 2.5
-}
-```
-
-### GET `/api/schedule?userId=<id>`
-List all schedules for a user.
+- **`GET/POST /api/device`**, **`PUT/DELETE /api/device/{id}`** — `DeviceDTO` now includes `createdAt`. Allowed types: `SMART_PLUG`, `EV_CHARGER`, `AIR_CONDITIONER`, `WASHING_MACHINE`, `WATER_HEATER`.
+- **`GET/POST /api/schedule`** — validates device ownership, ISO-8601 `startTime`/`endTime`, and `endTime > startTime`.
+- **`GET /api/reports/{daily|weekly|monthly}`** — returns `404` when no report exists for the user.
+- **`GET /api/notifications`**, **`PUT /api/notifications/{id}/read`** — backed by `NotificationRepository` (no mock list).
 
 ---
 
-## 6. Sensors
+## 6. Sensors & GIS
 
-### POST `/api/sensor/data`
-Post sensor data from IoT devices (no auth required for IoT).
-
-**Request:**
-```json
-{
-  "sensorId": "esp32_sensor_01",
-  "co2": 420,
-  "pm25": 35,
-  "pm10": 52,
-  "temperature": 32.5,
-  "humidity": 78
-}
-```
-
-### GET `/api/sensor/live`
-Get live sensor data (last 30 minutes).
+- **`POST /api/sensor/data`** — requires `X-API-Key` header matching `IOT_API_KEY` when configured. Validates `sensorId` and finite numeric ranges (`co2: [0,50000]`, `pm25/pm10: [0,2000]`, `temperature: [-50,85]`, `humidity: [0,100]`).
+- **`GET /api/sensor/live`** — returns readings from the last 30 minutes (`[]` when none).
+- **`GET /api/gis/sensors`** *(public)* — real DB sensors with `ONLINE` vs `NO_RECENT_DATA` status (`null` telemetry when no reading exists).
+- **`GET /api/gis/heatmap/carbon`** *(public)* — real fresh sensor points (`[]` when none).
+- **`GET /api/gis/risk-zones`** *(public)* — computed strictly from fresh readings (`CO2 > 1000 ppm` or `PM2.5 > 60 ug/m3`).
+- **`POST /api/gis/interpolate`** *(JWT required on Spring Boot; POST-only on Flask)* — body `{ "grid_resolution": 12, "sensor_data": [{ "latitude": ..., "longitude": ..., "intensity": ... }] }`. Returns `400` on invalid types, `503` when `sensor_data` is empty, `405` on GET.
 
 ---
 
-## 7. Reports
+## 7. Admin (`/api/admin/*`, `ROLE_SYSTEM_ADMIN` only)
 
-### GET `/api/reports/daily?userId=<id>`
-Daily carbon report.
-
-### GET `/api/reports/weekly?userId=<id>`
-Weekly carbon report.
-
-### GET `/api/reports/monthly?userId=<id>`
-Monthly carbon report.
-
-**Response:**
-```json
-{
-  "id": "uuid",
-  "totalCarbonUsed": 287.0,
-  "totalCarbonSaved": 86.1,
-  "totalElectricityUsed": 350.0,
-  "renewablePercentage": 57.0,
-  "deviceCount": 4,
-  "deviceStatistics": [...],
-  "pdfUrl": "https://storage.carbonwise.in/reports/daily_2026-07-26.pdf"
-}
-```
-
----
-
-## 8. Admin
-
-### GET `/api/admin/users`
-List all users (System Admin only).
-
-### GET `/api/admin/cities`
-List all cities.
-
-### GET `/api/admin/sensors`
-List all sensors.
-
----
-
-## 9. GIS / Maps
-
-### GET `/api/gis/heatmap/carbon`
-Get carbon heatmap data for map overlay.
-
-### GET `/api/gis/sensors`
-Get sensor locations for map markers.
-
-### GET `/api/gis/risk-zones`
-Get high risk carbon zones.
-
----
-
-## Error Responses
-
-```json
-{
-  "timestamp": "2026-07-26T11:30:00",
-  "error": "User not found",
-  "status": 400
-}
-```
-
-## Status Codes
-
-| Code | Meaning |
-|------|---------|
-| 200 | Success |
-| 400 | Bad Request / Validation Error |
-| 401 | Unauthorized (missing/invalid JWT) |
-| 403 | Forbidden (wrong role) |
-| 404 | Not Found |
-| 500 | Internal Server Error |
+- **`GET /api/admin/users`** — returns `List<UserDTO>` (**never** exposes `password` hashes).
+- **`GET /api/admin/cities`**, **`GET /api/admin/sensors`**.

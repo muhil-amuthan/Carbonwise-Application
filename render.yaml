@@ -1,0 +1,72 @@
+# Render Blueprint for CarbonWise (DO NOT deploy without reviewing env secrets in Render dashboard).
+# NOTE:
+# - carbonwise-ai measured ~445 MB peak RSS with 1 Gunicorn worker and all 5 RF models loaded.
+#   Start with 1 worker on 512 MB Free tier (tight headroom) or preferably Starter/Standard (>=1 GB RAM).
+# - Set sync: false secrets manually in the Render dashboard; never commit real secret values.
+
+databases:
+  - name: carbonwise-postgres
+    plan: free
+    databaseName: carbonwise
+    user: carbonwise_app
+
+services:
+  - type: web
+    name: carbonwise-ai
+    runtime: docker
+    rootDir: carbonwise-ai
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "5000"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: GUNICORN_THREADS
+        value: "2"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: ALLOWED_ORIGINS
+        value: https://carbonwise-application.onrender.com,https://carbonwise.in
+      - key: MAX_CONTENT_LENGTH_BYTES
+        value: "1048576"
+
+  - type: web
+    name: carbonwise-backend
+    runtime: docker
+    rootDir: carbonwise-backend
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        fromDatabase:
+          name: carbonwise-postgres
+          property: user
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromDatabase:
+          name: carbonwise-postgres
+          property: password
+      - key: SPRING_JPA_DDL_AUTO
+        value: validate
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AI_SERVER_URL
+        sync: false
+      - key: AI_CONNECT_TIMEOUT_MS
+        value: "5000"
+      - key: AI_READ_TIMEOUT_MS
+        value: "20000"
+      - key: IOT_API_KEY
+        generateValue: true
+      - key: MQTT_ENABLED
+        value: "false"
+      - key: CORS_ALLOWED_ORIGIN_PATTERNS
+        value: https://carbonwise-application.onrender.com,https://carbonwise.in,https://*.carbonwise.in

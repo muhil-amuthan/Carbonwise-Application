@@ -1,12 +1,25 @@
 class AppConstants {
-  // API
-  // Updated to live Render deployment
-  static const String baseUrl = 'https://carbonwise-application.onrender.com/api';
-  
-  // Keep live/default domain fallbacks for AI and MQTT or update if running locally
-  static const String aiServerUrl = 'https://ai.carbonwise.in';
-  static const String mqttBroker = 'mqtt.carbonwise.in';
-  static const int mqttPort = 1883;
+  // API — overridable at build time via --dart-define=API_BASE_URL=...
+  // No localhost URLs in production defaults.
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://carbonwise-application.onrender.com/api',
+  );
+
+  static const String aiServerUrl = String.fromEnvironment(
+    'AI_SERVER_URL',
+    defaultValue: 'https://ai.carbonwise.in',
+  );
+
+  static const String mqttBroker = String.fromEnvironment(
+    'MQTT_BROKER',
+    defaultValue: 'mqtt.carbonwise.in',
+  );
+
+  static const int mqttPort = int.fromEnvironment(
+    'MQTT_PORT',
+    defaultValue: 8883,
+  );
 
   // App Info
   static const String appName = 'CarbonWise';
@@ -23,6 +36,7 @@ class AppConstants {
   static const double carbonDirtyThreshold = 450.0;
 
   // Prediction Windows
+  static const int prediction1h = 1;
   static const int prediction6h = 6;
   static const int prediction12h = 12;
   static const int prediction24h = 24;

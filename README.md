@@ -1,246 +1,151 @@
-# 🌿 CarbonWise – AI Carbon Intelligence Platform
+# CarbonWise – AI Carbon Intelligence Platform
 
-## 🔗 Project Links
+> Multi-service carbon-intelligence platform combining a **Flutter** mobile app, **Spring Boot** REST API, **Python Flask + Random Forest** AI microservice, **PostgreSQL** database, and **ESP32 / Raspberry Pi MQTT** IoT firmware.
 
-- **Live Demo:** Not publicly deployed yet. Use the local setup instructions in this README.
+---
+
+## Project Links
+
+- **Live Demo:** Not publicly deployed yet. Follow local setup instructions below or deploy via [render.yaml](render.yaml).
 - **Source Code:** [GitHub Repository](https://github.com/muhil-amuthan/Carbonwise-Application)
-- **Portfolio:** [Muhil Amuthan Portfolio](https://muhil-dev.vercel.app)
-
-## 🔗 Project Links
-
-- **Live Demo:** Not publicly deployed yet. Use the local setup instructions in this README.
-- **Source Code:** [GitHub Repository](https://github.com/muhil-amuthan/Carbonwise-Application)
-- **Portfolio:** [Muhil Amuthan Portfolio](https://muhil-dev.vercel.app)
-
-> **In one minute:** A multi-part carbon-intelligence platform concept connecting a Flutter mobile app, Spring Boot services, AI/ML services and IoT telemetry for consumer and city-scale sustainability use cases.
->
-> **Who this is for:** Developers interested in sustainability software, mobile/backend integration, AI-assisted forecasting and IoT architecture.
->
-> **Quick start:** Read the architecture and documentation links first; then start each component separately using its own setup instructions.
->
-> **Explore:** Use the sections below to understand the project before opening the code or following the setup steps.
-
-
-> **One App, Two Layers** — Empowering consumers and city administrators with real-time carbon intelligence, AI-powered predictions, and smart appliance scheduling.
+- **Final Readiness Report:** [FINAL_PROJECT_READINESS_REPORT.md](FINAL_PROJECT_READINESS_REPORT.md)
 
 ---
 
-## 🏗️ Architecture Overview
+## Scientific Scope & Data Honesty
 
-```
-                        CarbonWise
-                              │
-      ┌───────────────────────┼────────────────────────┐
-      │                       │                        │
- Android Mobile App      Spring Boot API         AI/ML Server
-      │                       │                        │
-      └───────────────┬───────┴───────────────┬────────┘
-                      │                       │
-                 PostgreSQL             MQTT Broker
-                      │                       │
-             Firebase Cloud          ESP32 / Raspberry Pi
-                      │
-                Google Maps API
+- **No live grid feed is configured** by default (`isLive: false`). `GET /api/prediction/live` honestly returns HTTP `503`.
+- **ML Forecast Proxy Scope:** The trained Random Forest models forecast carbon intensity (`gCO₂eq/kWh`) using the **All-India National Grid real-time SCADA generation mix** (`gridScope: "IN_NATIONAL_GRID_PROXY"`) paired with **Chennai ERA5 reanalysis weather** (13.11°N, 80.25°E). These are **not Tamil Nadu-only grid meter measurements**.
+- **Validated 24-Hour Blend:** `24h` forecasts use a fixed 50/50 blend (`0.5 * direct_24h_prediction + 0.5 * current_intensity`), `6h`/`12h` use direct RF models, and `1h` uses recursive RF (see [carbonwise-ai/evaluation/rolling_origin_24h_summary.md](carbonwise-ai/evaluation/rolling_origin_24h_summary.md)).
+- **IoT Telemetry:** No physical ESP32 hardware is connected in CI; APIs return empty/unavailable states when no recent readings exist rather than fabricated readings.
+
+---
+
+## Architecture Overview
+
+```text
+Flutter Mobile App (Android APK)
+        │  HTTPS (JWT)
+        ▼
+Spring Boot 3 API (carbonwise-backend, Render)
+   ├── PostgreSQL 15+ (Render PostgreSQL)
+   ├── Flask AI Service (carbonwise-ai, Render / Gunicorn, 5 RF models)
+   └── Optional MQTT Broker (TLS 8883) ◄── Raspberry Pi Gateway ◄── ESP32 Sensor / Relay Nodes
 ```
 
 ---
 
-## 📦 Project Structure
+## Repository Structure
 
-```
-CarbonWise/
-│
-├── 📱 carbonwise-mobile/
-│   ├── core/
-│   ├── models/
-│   ├── providers/
-│   ├── repositories/
-│   ├── services/
-│   ├── widgets/
-│   ├── screens/
-│   ├── routes/
-│   ├── assets/
-│   └── main.dart
-│
-├── 🖥️ carbonwise-backend/
-│   ├── config/
-│   ├── controller/
-│   ├── service/
-│   ├── repository/
-│   ├── entity/
-│   ├── dto/
-│   ├── mapper/
-│   ├── security/
-│   ├── mqtt/
-│   ├── ai/
-│   ├── scheduler/
-│   ├── notification/
-│   ├── websocket/
-│   ├── validation/
-│   ├── utils/
-│   ├── exception/
-│   └── pom.xml
-│
-├── 🤖 carbonwise-ai/
-│   ├── api/
-│   ├── datasets/
-│   ├── preprocessing/
-│   ├── training/
-│   ├── prediction/
-│   ├── recommendation/
-│   ├── models/
-│   ├── saved_models/
-│   ├── evaluation/
-│   └── utils/
-│
-├── 🔌 carbonwise-iot/
-│   ├── esp32/
-│   ├── gateway/
-│   ├── firmware/
-│   ├── mqtt/
-│   └── documentation/
-│
-├── 📄 README.md
-├── 📄 ARCHITECTURE.md
-├── 📄 API_DOCUMENTATION.md
-├── 📄 DATABASE_SCHEMA.md
-├── 📄 DEPLOYMENT.md
-├── 📄 LICENSE
-└── 📄 .gitignore
+| Path | Description |
+| --- | --- |
+| `carbonwise-ai/` | Python 3.12 Flask ML inference service, 5 production RF artifacts, backtests, datasets, `Dockerfile` |
+| `carbonwise-backend/` | Java 17 / Spring Boot 3.2.2 REST API, JWT security, JPA/PostgreSQL, SQL schema & migrations, `Dockerfile` |
+| `carbonwise-mobile/` | Flutter 3.24+ Android mobile application (`--dart-define=API_BASE_URL=...`) |
+| `carbonwise-iot/` | ESP32 firmware (`sensor_node.cpp`, `smart_plug_controller.cpp`, `ev_charger_controller.cpp`), Raspberry Pi `mqtt_gateway.py`, contract tests |
+| `frontend/` | Static web dashboard (Vanilla HTML/CSS/JS) |
+| `.github/workflows/` | `ci.yml` (Python + IoT + Maven + Flutter checks) and `build_apk.yml` (Release APK build) |
+| `render.yaml` | Render Blueprint for PostgreSQL + AI service + Spring Boot backend |
+| `.env.example` | Environment variable template (no real secrets) |
+
+---
+
+## Quick Start (Clean Machine)
+
+### 1. Environment Variables
+Copy `.env.example` to `.env` and fill in your local values (never commit `.env`).
+Generate a 256-bit+ `JWT_SECRET`, e.g.:
+```bash
+openssl rand -base64 48
 ```
 
----
+### 2. Database (PostgreSQL 15+)
+```bash
+createdb carbonwise
+psql -d carbonwise -f carbonwise-backend/sql/schema.sql
+# For existing databases, run incremental migration instead:
+# psql -d carbonwise -f carbonwise-backend/sql/migrations/V2__constraints_and_indexes.sql
+```
 
-## 🛠️ Technology Stack
+### 3. Python Flask AI Service (`carbonwise-ai/`)
+```bash
+cd carbonwise-ai
+python -m venv venv
+# Linux/macOS: source venv/bin/activate
+# Windows PowerShell: .\venv\Scripts\Activate.ps1
+pip install -r requirements-runtime.txt
+# Development server:
+python api/app.py
+# Production WSGI (Linux/Docker):
+# gunicorn --bind 0.0.0.0:5000 --workers 1 --threads 2 --timeout 60 api.app:app
+```
+Verify:
+```bash
+curl http://127.0.0.1:5000/health
+curl http://127.0.0.1:5000/api/prediction/24h
+```
+Run tests:
+```bash
+pip install pytest
+python -m pytest -v
+```
 
-| Layer | Technology |
-|-------|-----------|
-| Mobile App | Flutter |
-| Backend | Spring Boot |
-| Database | PostgreSQL |
-| Authentication | JWT + Spring Security |
-| AI/ML | Python, Scikit-learn, TensorFlow |
-| IoT | ESP32, Raspberry Pi |
-| Communication | MQTT |
-| Maps | Google Maps SDK |
-| Notifications | Firebase Cloud Messaging |
-| Cloud Storage | Firebase Storage |
-| Deployment | Render (Backend), Railway (Database), Firebase |
+### 4. Spring Boot Backend (`carbonwise-backend/`)
+Requires Java 17+ and Maven 3.9+.
+```bash
+cd carbonwise-backend
+export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/carbonwise
+export SPRING_DATASOURCE_USERNAME=postgres
+export SPRING_DATASOURCE_PASSWORD=<your-local-password>
+export JWT_SECRET=<min-32-char-random-secret>
+export AI_SERVER_URL=http://127.0.0.1:5000
+mvn test
+mvn spring-boot:run
+```
+Verify: `curl http://127.0.0.1:8080/health`
 
----
-
-## 📋 Complete System Modules
-
-1. **Authentication Module** – Login, Register, OTP, JWT, User Roles
-2. **Consumer Module** – Dashboard, Live Carbon Score, Carbon Forecast, Tips
-3. **Smart Appliance Module** – Add Device, Schedule, AI Scheduling, Device Status
-4. **Carbon Prediction Module** – Live Intensity, 6/12/24h Forecasts, Best Time
-5. **City Monitoring Module** – Sensor Monitoring, CO₂, PM2.5, PM10, Weather
-6. **GIS Module** – Google Maps, Carbon Heatmap, Pollution Heatmap, Route Analysis
-7. **AI Module** – Data Collection, Training, Prediction, Recommendation Engine
-8. **IoT Module** – ESP32, Raspberry Pi, Sensors, MQTT, Device Controller
-9. **Notification Module** – Grid Alerts, Best Charging Time, Weather Alerts
-10. **Reports Module** – Daily/Weekly/Monthly Reports, Carbon Saved, PDF Download
-11. **Admin Module** – User/City/Sensor/Device Management, AI Training, Monitoring
-
----
-
-## 🔐 User Roles
-
-| Role | Access |
-|------|--------|
-| Consumer | Dashboard, Appliances, Predictions, Reports, Notifications |
-| City Admin | City Monitoring, GIS, Sensor Management, City Reports |
-| System Admin | Full System Access, User Management, AI Training |
-
----
-
-## 🚀 Development Phases
-
-### Phase 1 – Core Mobile App
-- User authentication (JWT + OTP)
-- Dashboard with live carbon intensity
-- Google Maps integration
-- Basic consumer profile
-
-### Phase 2 – AI
-- Carbon prediction (6–24 hours)
-- Best time recommendation engine
-- Carbon analytics and gap filling
-
-### Phase 3 – IoT
-- ESP32 sensor integration
-- MQTT communication protocol
-- Smart appliance control via MQTT
-
-### Phase 4 – Smart Features
-- Automatic AI scheduling
-- Push notifications (FCM)
-- Reports and analytics (PDF)
-
-### Phase 5 – Production
-- Admin panel (full)
-- Multi-city support
-- Performance optimization
-- Play Store deployment
-
----
-
-## 🚀 Quick Start
-
-### Mobile App
+### 5. Flutter Mobile App (`carbonwise-mobile/`)
+Requires Flutter 3.24.x and Android SDK.
 ```bash
 cd carbonwise-mobile
 flutter pub get
-flutter run
+flutter analyze
+flutter test
+# Build release APK pointing to your deployed backend:
+flutter build apk --release --dart-define=API_BASE_URL=https://carbonwise-application.onrender.com/api
 ```
+Pass Google Maps API key via `MAPS_API_KEY` env var or `carbonwise-mobile/android/local.properties` (`MAPS_API_KEY=...`).
 
-### Backend
-The `pom.xml` and Spring Boot Maven plugin are inside `carbonwise-backend`. Always change into that directory before invoking Maven (or use the helper below); running `mvn spring-boot:run` from the repository root causes Maven's `No plugin found for prefix 'spring-boot'` error.
-
+### 6. IoT Gateway Contract Tests (`carbonwise-iot/`)
 ```bash
-cd carbonwise-backend
-mvn spring-boot:run
-# Backend: http://localhost:8080
+python -m pytest -v carbonwise-iot/tests/test_gateway_contract.py
 ```
-
-To start the backend and Flutter frontend together, from the repository root run:
-
-```bash
-./scripts/start-dev.sh
-```
-The helper verifies that port 8080 is listening before starting Flutter. Stop both processes with `Ctrl+C`.
-
-### AI Server
-```bash
-cd carbonwise-ai
-pip install -r requirements.txt
-python api/app.py
-```
-
-### IoT Devices
-```bash
-cd carbonwise-iot
-# Flash ESP32 via Arduino IDE or PlatformIO
-# Run Raspberry Pi gateway
-python gateway/mqtt_gateway.py
-```
+For physical Raspberry Pi deployment, install `paho-mqtt` and `requests`, set `MQTT_*`, `BACKEND_API_URL`, and `IOT_API_KEY` env vars, then run `python carbonwise-iot/gateway/mqtt_gateway.py`.
 
 ---
 
-## 📄 Documentation
+## Troubleshooting
 
-- [API Documentation](API_DOCUMENTATION.md) – Complete REST API reference
-- [Database Schema](DATABASE_SCHEMA.md) – PostgreSQL table definitions
-- [Deployment Guide](DEPLOYMENT.md) – Production deployment instructions
-- [Architecture](ARCHITECTURE.md) – System architecture overview
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+- **Maven `No plugin found for prefix 'spring-boot'`:** Always run Maven inside `carbonwise-backend/`.
+- **Spring Boot fails at startup with `JWT_SECRET must be configured`:** Export `JWT_SECRET` (≥ 32 UTF-8 bytes).
+- **AI service returns `503` on `/api/prediction/live`:** Expected behavior — no live grid feed is configured. Use `/api/prediction/{1,6,12,24}h`.
+- **AI service OOM on 512 MB container:** Keep `WEB_CONCURRENCY=1` (peak RSS ~445 MB with all 5 RF models loaded).
+- **Flutter map shows blank tiles:** Supply a valid Android Maps SDK key via `MAPS_API_KEY`.
+- **GitHub `GH007` email privacy rejection:** Configure Git with your GitHub noreply email (`git config user.email "<id>+<username>@users.noreply.github.com"`).
 
 ---
 
-> Built with "Muhil" for a greener Tamil Nadu
+## Documentation Index
+
+- [FINAL_PROJECT_READINESS_REPORT.md](FINAL_PROJECT_READINESS_REPORT.md)
+- [ARCHITECTURE.md](ARCHITECTURE.md)
+- [API_DOCUMENTATION.md](API_DOCUMENTATION.md)
+- [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)
+- [DEPLOYMENT.md](DEPLOYMENT.md)
+- [carbonwise-ai/evaluation/production_readiness_audit.md](carbonwise-ai/evaluation/production_readiness_audit.md)
+- [carbonwise-ai/datasets/data_sources.md](carbonwise-ai/datasets/data_sources.md)
+- [carbonwise-ai/saved_models/README.md](carbonwise-ai/saved_models/README.md)
+
+## License
+
+MIT License — see [LICENSE](LICENSE).

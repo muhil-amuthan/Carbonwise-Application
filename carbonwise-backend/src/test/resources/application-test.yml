@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:carbonwise_test;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+
+jwt:
+  secret: unit-test-only-signing-key-not-for-production-use-32bytes-min
+
+mqtt:
+  enabled: false
+
+ai:
+  server-url: http://localhost:5000
+  connect-timeout-ms: 2000
+  read-timeout-ms: 5000
+
+iot:
+  api-key: test-iot-api-key-fixture

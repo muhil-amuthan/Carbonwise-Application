@@ -1,48 +1,150 @@
 package com.carbonwise.controller;
 
+import com.carbonwise.ai.AiServiceClient;
+import com.carbonwise.entity.Sensor;
+import com.carbonwise.entity.SensorData;
+import com.carbonwise.repository.SensorDataRepository;
+import com.carbonwise.repository.SensorRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
-import java.util.Map;
+import java.time.LocalDateTime;
+import java.util.*;
 
 @RestController
 @RequestMapping("/api/gis")
 @RequiredArgsConstructor
 public class GisController {
 
+    private static final int LIVE_WINDOW_MINUTES = 30;
+
+    private final SensorRepository sensorRepository;
+    private final SensorDataRepository sensorDataRepository;
+    private final AiServiceClient aiServiceClient;
+
     @GetMapping("/heatmap/carbon")
     public ResponseEntity<List<Map<String, Object>>> getCarbonHeatmap() {
-        List<Map<String, Object>> heatmap = List.of(
-            Map.of("lat", 13.0827, "lng", 80.2707, "intensity", 118.0, "radius", 1200, "label", "Chennai Central Clean Hub"),
-            Map.of("lat", 13.0500, "lng", 80.2500, "intensity", 142.0, "radius", 1400, "label", "T. Nagar Commercial Hub"),
-            Map.of("lat", 13.0850, "lng", 80.2100, "intensity", 260.0, "radius", 1500, "label", "Anna Nagar Moderate Zone"),
-            Map.of("lat", 13.0100, "lng", 80.2200, "intensity", 380.0, "radius", 1800, "label", "Guindy Industrial High Load"),
-            Map.of("lat", 12.9800, "lng", 80.2500, "intensity", 95.0, "radius", 1300, "label", "Adyar Green Solar Cluster"),
-            Map.of("lat", 13.1200, "lng", 80.2900, "intensity", 410.0, "radius", 2000, "label", "North Port Heavy Emissions")
-        );
+        // Return only real registered sensors that have recent telemetry; never fabricate readings.
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(LIVE_WINDOW_MINUTES);
+        List<Map<String, Object>> heatmap = new ArrayList<>();
+        for (Sensor sensor : sensorRepository.findByIsActiveTrue()) {
+            Optional<SensorData> latestOpt = sensorDataRepository.findTopBySensorIdOrderByTimestampDesc(sensor.getId());
+            if (latestOpt.isEmpty() || latestOpt.get().getTimestamp().isBefore(cutoff)) {
+                continue;
+            }
+            SensorData latest = latestOpt.get();
+            Map<String, Object> point = new LinkedHashMap<>();
+            point.put("sensorId", sensor.getId());
+            point.put("lat", sensor.getLatitude());
+            point.put("lng", sensor.getLongitude());
+            point.put("co2", latest.getCo2());
+            point.put("pm25", latest.getPm25());
+            point.put("radius", 1200);
+            point.put("label", sensor.getName());
+            point.put("timestamp", latest.getTimestamp().toString());
+            point.put("isLive", true);
+            heatmap.add(point);
+        }
         return ResponseEntity.ok(heatmap);
     }
 
     @GetMapping("/sensors")
     public ResponseEntity<List<Map<String, Object>>> getSensors() {
-        List<Map<String, Object>> sensors = List.of(
-            Map.of("id", "S-101", "name", "Sensor Hub North", "lat", 13.0900, "lng", 80.2800, "co2", 412, "pm25", 28, "temp", 29.5, "status", "ONLINE", "type", "AIR_QUALITY"),
-            Map.of("id", "S-102", "name", "Home Gateway #1", "lat", 13.0827, "lng", 80.2707, "co2", 385, "pm25", 18, "temp", 26.2, "status", "ONLINE", "type", "HOME_SMART_METER"),
-            Map.of("id", "S-103", "name", "Substation Sensor #4", "lat", 13.0500, "lng", 80.2500, "co2", 460, "pm25", 38, "temp", 31.0, "status", "ONLINE", "type", "GRID_MONITOR"),
-            Map.of("id", "S-104", "name", "Solar Farm Collector", "lat", 12.9800, "lng", 80.2500, "co2", 320, "pm25", 12, "temp", 28.0, "status", "ONLINE", "type", "RENEWABLE_FEED"),
-            Map.of("id", "S-105", "name", "Industrial Park Node", "lat", 13.0100, "lng", 80.2200, "co2", 590, "pm25", 65, "temp", 33.2, "status", "WARNING", "type", "INDUSTRIAL")
-        );
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(LIVE_WINDOW_MINUTES);
+        List<Map<String, Object>> sensors = new ArrayList<>();
+        for (Sensor sensor : sensorRepository.findAll()) {
+            Optional<SensorData> latestOpt = sensorDataRepository.findTopBySensorIdOrderByTimestampDesc(sensor.getId());
+            boolean hasFreshReading = latestOpt.isPresent() && !latestOpt.get().getTimestamp().isBefore(cutoff);
+
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("id", sensor.getId());
+            entry.put("name", sensor.getName());
+            entry.put("lat", sensor.getLatitude());
+            entry.put("lng", sensor.getLongitude());
+            entry.put("type", sensor.getType());
+            entry.put("status", hasFreshReading ? "ONLINE" : "NO_RECENT_DATA");
+            entry.put("isLive", hasFreshReading);
+            if (latestOpt.isPresent()) {
+                SensorData latest = latestOpt.get();
+                entry.put("co2", latest.getCo2());
+                entry.put("pm25", latest.getPm25());
+                entry.put("pm10", latest.getPm10());
+                entry.put("temp", latest.getTemperature());
+                entry.put("humidity", latest.getHumidity());
+                entry.put("lastReading", latest.getTimestamp().toString());
+            } else {
+                entry.put("co2", null);
+                entry.put("pm25", null);
+                entry.put("temp", null);
+                entry.put("lastReading", null);
+            }
+            sensors.add(entry);
+        }
         return ResponseEntity.ok(sensors);
     }
 
     @GetMapping("/risk-zones")
     public ResponseEntity<List<Map<String, Object>>> getRiskZones() {
-        List<Map<String, Object>> riskZones = List.of(
-            Map.of("id", "RZ-1", "name", "Guindy Thermal Corridor", "lat", 13.0100, "lng", 80.2200, "radius", 2200, "riskLevel", "HIGH", "reason", "Heavy peak load and high grid carbon intensity (>400 gCO₂/kWh)"),
-            Map.of("id", "RZ-2", "name", "Ennore Industrial Cluster", "lat", 13.1200, "lng", 80.2900, "radius", 2800, "riskLevel", "CRITICAL", "reason", "Coal thermal feed congestion")
-        );
-        return ResponseEntity.ok(riskZones);
+        // Compute elevated pollution zones strictly from fresh sensor readings (CO2 > 1000 ppm or PM2.5 > 60 ug/m3).
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(LIVE_WINDOW_MINUTES);
+        List<Map<String, Object>> zones = new ArrayList<>();
+        for (Sensor sensor : sensorRepository.findByIsActiveTrue()) {
+            Optional<SensorData> latestOpt = sensorDataRepository.findTopBySensorIdOrderByTimestampDesc(sensor.getId());
+            if (latestOpt.isEmpty() || latestOpt.get().getTimestamp().isBefore(cutoff)) {
+                continue;
+            }
+            SensorData latest = latestOpt.get();
+            if (latest.getCo2() > 1000.0 || latest.getPm25() > 60.0) {
+                Map<String, Object> zone = new LinkedHashMap<>();
+                zone.put("id", "RZ-" + sensor.getId());
+                zone.put("name", sensor.getName());
+                zone.put("lat", sensor.getLatitude());
+                zone.put("lng", sensor.getLongitude());
+                zone.put("radius", 1500);
+                zone.put("riskLevel", latest.getPm25() > 120.0 || latest.getCo2() > 1500.0 ? "CRITICAL" : "HIGH");
+                zone.put("reason", String.format("Observed CO2 %.1f ppm, PM2.5 %.1f ug/m3", latest.getCo2(), latest.getPm25()));
+                zone.put("timestamp", latest.getTimestamp().toString());
+                zones.add(zone);
+            }
+        }
+        return ResponseEntity.ok(zones);
+    }
+
+    @PostMapping("/interpolate")
+    @SuppressWarnings("unchecked")
+    public ResponseEntity<Map<String, Object>> interpolate(@RequestBody Map<String, Object> body) {
+        if (body == null) {
+            throw new IllegalArgumentException("Request body is required");
+        }
+        int resolution = 12;
+        Object rawRes = body.get("grid_resolution");
+        if (rawRes instanceof Number num) {
+            resolution = num.intValue();
+        } else if (rawRes != null) {
+            throw new IllegalArgumentException("'grid_resolution' must be an integer between 1 and 50.");
+        }
+
+        Object rawSensors = body.get("sensor_data");
+        List<Map<String, Object>> sensorData;
+        if (rawSensors instanceof List<?> list) {
+            sensorData = new ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    sensorData.add((Map<String, Object>) map);
+                } else {
+                    throw new IllegalArgumentException("Each entry in 'sensor_data' must be an object.");
+                }
+            }
+        } else if (rawSensors == null) {
+            sensorData = List.of();
+        } else {
+            throw new IllegalArgumentException("'sensor_data' must be a list of sensor reading objects.");
+        }
+
+        Map<String, Object> result = aiServiceClient.getSpatialInterpolation(sensorData, resolution);
+        boolean ok = "ok".equals(result.get("status"));
+        return ResponseEntity.status(ok ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE).body(result);
     }
 }

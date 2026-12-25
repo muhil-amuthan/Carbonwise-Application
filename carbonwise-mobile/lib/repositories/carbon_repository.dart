@@ -6,47 +6,39 @@ class CarbonRepository {
 
   CarbonRepository(this._apiService);
 
-  Future<CarbonIntensity> fetchLiveIntensity() async {
+  /// Returns null when the backend reports 503 (no live grid reading available).
+  /// Never fabricates live readings.
+  Future<CarbonIntensity?> fetchLiveIntensity() async {
     try {
       final response = await _apiService.get('/api/consumer/carbon/live');
-      if (response.data != null && response.data is Map) {
-        return CarbonIntensity.fromJson(Map<String, dynamic>.from(response.data as Map));
+      if (response.data is Map) {
+        final map = Map<String, dynamic>.from(response.data as Map);
+        if (map['status'] == 'unavailable' ||
+            (map['isLive'] == false && map['intensity'] == null)) {
+          return null;
+        }
+        return CarbonIntensity.fromJson(map);
       }
-    } catch (_) {}
-    return CarbonIntensity(
-      intensity: 118.0,
-      timestamp: DateTime.now(),
-      solarWindPercent: 64.0,
-      hydroPercent: 12.0,
-      gasPercent: 14.0,
-      coalPercent: 10.0,
-      status: 'CLEAN',
-    );
+      return null;
+    } on ApiException catch (e) {
+      if (e.statusCode == 503 || e.statusCode == 404) {
+        return null;
+      }
+      rethrow;
+    }
   }
 
   Future<List<CarbonIntensity>> fetchCarbonHistory({int days = 30}) async {
-    try {
-      final response = await _apiService.get(
-        '/api/consumer/carbon/history',
-        queryParameters: {'days': days},
-      );
-      if (response.data is List) {
-        return (response.data as List).map((e) => CarbonIntensity.fromJson(e)).toList();
-      }
-    } catch (_) {}
-    final now = DateTime.now();
-    return List.generate(7, (i) {
-      final dt = now.subtract(Duration(days: 6 - i));
-      final val = [145.0, 132.0, 110.0, 168.0, 125.0, 118.0, 105.0][i % 7];
-      return CarbonIntensity(
-        intensity: val,
-        timestamp: dt,
-        solarWindPercent: 60.0 + (i * 2),
-        hydroPercent: 15.0,
-        gasPercent: 15.0,
-        coalPercent: 10.0,
-        status: val < 150 ? 'CLEAN' : 'MODERATE',
-      );
-    });
+    final response = await _apiService.get(
+      '/api/consumer/carbon/history',
+      queryParameters: {'days': days},
+    );
+    if (response.data is List) {
+      return (response.data as List)
+          .whereType<Map>()
+          .map((e) => CarbonIntensity.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+    return const [];
   }
 }

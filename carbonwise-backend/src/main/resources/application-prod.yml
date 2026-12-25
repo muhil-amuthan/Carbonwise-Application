@@ -1,0 +1,43 @@
+# Production profile for Render / managed PostgreSQL deployment.
+# Activate with: SPRING_PROFILES_ACTIVE=prod
+# All sensitive values and service URLs MUST be supplied via environment variables.
+
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:20000}
+      idle-timeout: ${DB_IDLE_TIMEOUT_MS:300000}
+      max-lifetime: ${DB_MAX_LIFETIME_MS:1200000}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Use 'validate' after applying sql/schema.sql + sql/migrations/*.sql.
+      # Set SPRING_JPA_DDL_AUTO=update only for initial bootstrap on an empty database.
+      ddl-auto: ${SPRING_JPA_DDL_AUTO:validate}
+    show-sql: false
+
+jwt:
+  secret: ${JWT_SECRET}
+
+ai:
+  server-url: ${AI_SERVER_URL}
+  connect-timeout-ms: ${AI_CONNECT_TIMEOUT_MS:5000}
+  read-timeout-ms: ${AI_READ_TIMEOUT_MS:20000}
+
+mqtt:
+  enabled: ${MQTT_ENABLED:false}
+  broker: ${MQTT_BROKER:}
+
+logging:
+  level:
+    root: INFO
+    com.carbonwise: INFO
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN

@@ -10,11 +10,17 @@ spring:
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
     password: ${SPRING_DATASOURCE_PASSWORD:}
     driver-class-name: ${SPRING_DATASOURCE_DRIVER_CLASS_NAME:org.postgresql.Driver}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:20000}
+      idle-timeout: ${DB_IDLE_TIMEOUT_MS:300000}
 
   jpa:
     database-platform: ${SPRING_JPA_DATABASE_PLATFORM:org.hibernate.dialect.PostgreSQLDialect}
+    open-in-view: false
     hibernate:
-      ddl-auto: update
+      ddl-auto: ${SPRING_JPA_DDL_AUTO:update}
     show-sql: false
     properties:
       hibernate:
@@ -24,8 +30,8 @@ spring:
             non_contextual_creation: true
 
   mail:
-    host: smtp.gmail.com
-    port: 587
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
     username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}
     properties:
@@ -36,21 +42,32 @@ spring:
             enable: true
 
 jwt:
-  secret: ${JWT_SECRET:carbonwise-secret-key-change-in-production-super-long-string-min-256-bits}
-  expiration: 86400000
-  refresh-expiration: 604800000
+  # Must be supplied via JWT_SECRET (>= 32 bytes / 256 bits). No hardcoded production fallback.
+  secret: ${JWT_SECRET:}
+  expiration: ${JWT_EXPIRATION_MS:86400000}
+  refresh-expiration: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+
+cors:
+  allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*,https://*.app.github.dev,https://carbonwise-application.onrender.com,https://carbonwise.in,https://*.carbonwise.in}
 
 mqtt:
+  enabled: ${MQTT_ENABLED:false}
   broker: ${MQTT_BROKER:tcp://localhost:1883}
-  client-id: carbonwise-backend
-  topic-prefix: carbonwise/
+  client-id: ${MQTT_CLIENT_ID:carbonwise-backend}
+  topic-prefix: ${MQTT_TOPIC_PREFIX:carbonwise/}
+  username: ${MQTT_USERNAME:}
+  password: ${MQTT_PASSWORD:}
+
+iot:
+  api-key: ${IOT_API_KEY:}
 
 ai:
   server-url: ${AI_SERVER_URL:http://localhost:5000}
+  connect-timeout-ms: ${AI_CONNECT_TIMEOUT_MS:5000}
+  read-timeout-ms: ${AI_READ_TIMEOUT_MS:15000}
 
 logging:
   level:
-    com.carbonwise: INFO
+    com.carbonwise: ${LOG_LEVEL:INFO}
     org.springframework.security: INFO
     org.hibernate.SQL: WARN
-

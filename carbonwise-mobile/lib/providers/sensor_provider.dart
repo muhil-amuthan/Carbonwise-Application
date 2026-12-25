@@ -16,14 +16,16 @@ class SensorProvider extends ChangeNotifier {
 
   Future<void> fetchLiveSensorData() async {
     _isLoading = true;
+    _error = null;
     notifyListeners();
 
     try {
       _liveData = await _repository.fetchLiveSensorData();
-      _isLoading = false;
-      notifyListeners();
+      _error = null;
     } catch (e) {
+      _liveData = [];
       _error = e.toString();
+    } finally {
       _isLoading = false;
       notifyListeners();
     }

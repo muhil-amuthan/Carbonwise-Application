@@ -39,29 +39,41 @@ void main() async {
   runApp(const CarbonWiseApp());
 }
 
-class CarbonWiseApp extends StatelessWidget {
+class CarbonWiseApp extends StatefulWidget {
   const CarbonWiseApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final apiService = ApiService();
-    final authService = AuthService(apiService);
+  State<CarbonWiseApp> createState() => _CarbonWiseAppState();
+}
 
+class _CarbonWiseAppState extends State<CarbonWiseApp> {
+  late final ApiService _apiService;
+  late final AuthService _authService;
+
+  @override
+  void initState() {
+    super.initState();
+    _apiService = ApiService();
+    _authService = AuthService(_apiService);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
         // Services
-        Provider<ApiService>.value(value: apiService),
-        Provider<AuthService>.value(value: authService),
+        Provider<ApiService>.value(value: _apiService),
+        Provider<AuthService>.value(value: _authService),
 
         // Repositories
-        Provider<AuthRepository>(create: (_) => AuthRepository(authService)),
-        Provider<CarbonRepository>(create: (_) => CarbonRepository(apiService)),
-        Provider<DeviceRepository>(create: (_) => DeviceRepository(apiService)),
-        Provider<PredictionRepository>(create: (_) => PredictionRepository(apiService)),
-        Provider<SensorRepository>(create: (_) => SensorRepository(apiService)),
-        Provider<ReportRepository>(create: (_) => ReportRepository(apiService)),
-        Provider<NotificationRepository>(create: (_) => NotificationRepository(apiService)),
-        Provider<MapRepository>(create: (_) => MapRepository(apiService)),
+        Provider<AuthRepository>(create: (_) => AuthRepository(_authService)),
+        Provider<CarbonRepository>(create: (_) => CarbonRepository(_apiService)),
+        Provider<DeviceRepository>(create: (_) => DeviceRepository(_apiService)),
+        Provider<PredictionRepository>(create: (_) => PredictionRepository(_apiService)),
+        Provider<SensorRepository>(create: (_) => SensorRepository(_apiService)),
+        Provider<ReportRepository>(create: (_) => ReportRepository(_apiService)),
+        Provider<NotificationRepository>(create: (_) => NotificationRepository(_apiService)),
+        Provider<MapRepository>(create: (_) => MapRepository(_apiService)),
 
         // Providers
         ChangeNotifierProvider(create: (ctx) => AuthProvider(ctx.read<AuthRepository>())),

@@ -33,8 +33,8 @@ class AppTheme {
           fontWeight: FontWeight.w700,
         ),
       ),
-      cardTheme: CardTheme(
-        color: cardBackground.withOpacity(0.45),
+      cardTheme: CardThemeData(
+        color: cardBackground.withValues(alpha: 0.45),
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),

@@ -1,0 +1,64 @@
+name: CarbonWise CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  python-ai-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: carbonwise-ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install runtime and test dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements-runtime.txt pytest requests
+      - name: Run Python AI test suite
+        run: python -m pytest -v
+      - name: Run IoT gateway contract fixture tests
+        working-directory: .
+        run: python -m pytest -v carbonwise-iot/tests/test_gateway_contract.py
+
+  spring-boot-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: carbonwise-backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Run Maven test suite
+        run: mvn -B test
+
+  flutter-checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: carbonwise-mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: 'stable'
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Analyze Flutter code
+        run: flutter analyze
+      - name: Run Flutter tests
+        run: flutter test

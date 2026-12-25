@@ -18,14 +18,16 @@ class CarbonProvider extends ChangeNotifier {
 
   Future<void> fetchLiveIntensity() async {
     _isLoading = true;
+    _error = null;
     notifyListeners();
 
     try {
       _liveIntensity = await _repository.fetchLiveIntensity();
-      _isLoading = false;
-      notifyListeners();
+      _error = null;
     } catch (e) {
+      _liveIntensity = null;
       _error = e.toString();
+    } finally {
       _isLoading = false;
       notifyListeners();
     }
@@ -33,14 +35,15 @@ class CarbonProvider extends ChangeNotifier {
 
   Future<void> fetchCarbonHistory({int days = 30}) async {
     _isLoading = true;
+    _error = null;
     notifyListeners();
 
     try {
       _history = await _repository.fetchCarbonHistory(days: days);
-      _isLoading = false;
-      notifyListeners();
+      _error = null;
     } catch (e) {
       _error = e.toString();
+    } finally {
       _isLoading = false;
       notifyListeners();
     }

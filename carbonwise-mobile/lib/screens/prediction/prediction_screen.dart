@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/helpers.dart';
+import '../../models/prediction_model.dart';
 import '../../providers/prediction_provider.dart';
 
 class PredictionScreen extends StatefulWidget {
@@ -21,6 +23,12 @@ class _PredictionScreenState extends State<PredictionScreen> {
     });
   }
 
+  Prediction? _activePrediction(PredictionProvider provider) {
+    if (_selectedHours == 6) return provider.prediction6h;
+    if (_selectedHours == 12) return provider.prediction12h;
+    return provider.prediction24h;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -31,8 +39,14 @@ class _PredictionScreenState extends State<PredictionScreen> {
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('CARBON PREDICTION & FORECAST', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: Colors.white)),
-            Text('Machine Learning Grid Forecast', style: TextStyle(fontSize: 10, color: AppTheme.primaryGreen, fontWeight: FontWeight.w600)),
+            Text(
+              'CARBON PREDICTION & FORECAST',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: Colors.white),
+            ),
+            Text(
+              'Random Forest Multi-Horizon Forecast',
+              style: TextStyle(fontSize: 10, color: AppTheme.primaryGreen, fontWeight: FontWeight.w600),
+            ),
           ],
         ),
         actions: [
@@ -43,23 +57,36 @@ class _PredictionScreenState extends State<PredictionScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHorizonSelector(),
-            const SizedBox(height: 16),
-            _buildMetricsOverview(),
-            const SizedBox(height: 20),
-            _buildForecastChart(),
-            const SizedBox(height: 20),
-            _buildBestWindowsSection(),
-            const SizedBox(height: 20),
-            _buildRecommendationCard(),
-            const SizedBox(height: 24),
-          ],
-        ),
+      body: Consumer<PredictionProvider>(
+        builder: (context, provider, _) {
+          final prediction = _activePrediction(provider);
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHorizonSelector(),
+                const SizedBox(height: 12),
+                _buildSourceDisclosureBanner(prediction),
+                const SizedBox(height: 16),
+                if (provider.isLoading && prediction == null)
+                  _buildLoadingState()
+                else if (prediction == null || prediction.dataPoints.isEmpty)
+                  _buildUnavailableState(provider.error)
+                else ...[
+                  _buildMetricsOverview(prediction),
+                  const SizedBox(height: 20),
+                  _buildForecastChart(prediction),
+                  const SizedBox(height: 20),
+                  _buildBestWindowsSection(prediction),
+                  const SizedBox(height: 20),
+                  _buildRecommendationCard(prediction),
+                ],
+                const SizedBox(height: 24),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -109,7 +136,109 @@ class _PredictionScreenState extends State<PredictionScreen> {
     );
   }
 
-  Widget _buildMetricsOverview() {
+  Widget _buildSourceDisclosureBanner(Prediction? prediction) {
+    final isLive = prediction?.isLive ?? false;
+    final scope = prediction?.gridScope ?? 'IN_NATIONAL_GRID_PROXY';
+    final refTime = prediction?.referenceTimestamp;
+    final refLabel = refTime != null
+        ? 'Ref: ${Helpers.formatDate(refTime)} ${Helpers.formatTime(refTime)}'
+        : 'Historical seed dataset';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: (isLive ? AppTheme.primaryGreen : AppTheme.primaryYellow).withOpacity(0.1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: (isLive ? AppTheme.primaryGreen : AppTheme.primaryYellow).withOpacity(0.35),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isLive ? Icons.sensors : Icons.info_outline,
+            size: 16,
+            color: isLive ? AppTheme.primaryGreen : AppTheme.primaryYellow,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              isLive
+                  ? 'Live forecast feed • Scope: $scope'
+                  : 'Forecast seeded from historical dataset (not live telemetry) • Scope: $scope • $refLabel',
+              style: TextStyle(
+                fontSize: 10.5,
+                color: Colors.white.withOpacity(0.85),
+                height: 1.3,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoadingState() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(32),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceDark,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: const Column(
+        children: [
+          CircularProgressIndicator(color: AppTheme.primaryGreen),
+          SizedBox(height: 14),
+          Text('Loading ML forecast...', style: TextStyle(color: Colors.white70, fontSize: 13)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUnavailableState(String? error) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceDark,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.08)),
+      ),
+      child: Column(
+        children: [
+          const Icon(Icons.cloud_off_outlined, color: AppTheme.primaryYellow, size: 36),
+          const SizedBox(height: 12),
+          const Text(
+            'Forecast Currently Unavailable',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            error ?? 'Could not retrieve predictions from the backend AI service.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton.icon(
+            onPressed: () => context.read<PredictionProvider>().fetchAllPredictions(),
+            icon: const Icon(Icons.refresh, size: 18),
+            label: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricsOverview(Prediction prediction) {
+    final points = prediction.dataPoints;
+    final first = points.first;
+    final lowest = points.reduce(
+      (a, b) => a.predictedIntensity <= b.predictedIntensity ? a : b,
+    );
+    final savingPct = prediction.estimatedCarbonSavingPercent;
+    final baseline = prediction.baselineIntensity;
+
     return Row(
       children: [
         Expanded(
@@ -123,16 +252,25 @@ class _PredictionScreenState extends State<PredictionScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('CURRENT INTENSITY', style: TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 9.5, fontWeight: FontWeight.bold)),
+                Text(
+                  baseline != null ? 'WINDOW AVERAGE' : 'NEXT-HOUR FORECAST',
+                  style: TextStyle(color: Colors.white.withOpacity(0.45), fontSize: 9.5, fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 6),
-                const Text('412 g', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.white)),
+                Text(
+                  '${(baseline ?? first.predictedIntensity).toStringAsFixed(0)} g',
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.white),
+                ),
                 const SizedBox(height: 2),
-                Text('CO₂ / kWh', style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.4))),
+                Text('CO₂ / kWh', style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.45))),
                 const SizedBox(height: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(color: Colors.redAccent.withOpacity(0.12), borderRadius: BorderRadius.circular(6)),
-                  child: const Text('Peak Grid Draw', style: TextStyle(color: Colors.redAccent, fontSize: 9.5, fontWeight: FontWeight.bold)),
+                  decoration: BoxDecoration(color: Colors.white.withOpacity(0.08), borderRadius: BorderRadius.circular(6)),
+                  child: Text(
+                    Helpers.getCarbonStatus(baseline ?? first.predictedIntensity),
+                    style: const TextStyle(color: Colors.white70, fontSize: 9.5, fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
             ),
@@ -152,14 +290,25 @@ class _PredictionScreenState extends State<PredictionScreen> {
               children: [
                 const Text('PREDICTED LOW', style: TextStyle(color: AppTheme.primaryGreen, fontSize: 9.5, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 6),
-                const Text('286 g', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppTheme.primaryGreen)),
+                Text(
+                  '${lowest.predictedIntensity.toStringAsFixed(0)} g',
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppTheme.primaryGreen),
+                ),
                 const SizedBox(height: 2),
-                Text('CO₂ / kWh at 15:00', style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.4))),
+                Text(
+                  'CO₂ / kWh at ${Helpers.formatTime(lowest.time)}',
+                  style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.45)),
+                ),
                 const SizedBox(height: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(color: AppTheme.primaryGreen.withOpacity(0.15), borderRadius: BorderRadius.circular(6)),
-                  child: const Text('↓ 30.5% Drop', style: TextStyle(color: AppTheme.primaryGreen, fontSize: 9.5, fontWeight: FontWeight.bold)),
+                  child: Text(
+                    savingPct != null
+                        ? '${savingPct >= 0 ? "↓" : "↑"} ${savingPct.abs().toStringAsFixed(1)}% vs avg'
+                        : 'Forecast point',
+                    style: const TextStyle(color: AppTheme.primaryGreen, fontSize: 9.5, fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
             ),
@@ -169,36 +318,12 @@ class _PredictionScreenState extends State<PredictionScreen> {
     );
   }
 
-  Widget _buildForecastChart() {
-    // Generate simulated forecast data points for the chosen hours
-    final points = _selectedHours == 6
-        ? [
-            {'time': '12:00', 'val': 412, 'type': 'high'},
-            {'time': '13:00', 'val': 370, 'type': 'med'},
-            {'time': '14:00', 'val': 310, 'type': 'clean'},
-            {'time': '15:00', 'val': 286, 'type': 'clean'},
-            {'time': '16:00', 'val': 305, 'type': 'clean'},
-            {'time': '17:00', 'val': 365, 'type': 'med'},
-          ]
-        : _selectedHours == 12
-            ? [
-                {'time': '12:00', 'val': 412, 'type': 'high'},
-                {'time': '14:00', 'val': 310, 'type': 'clean'},
-                {'time': '16:00', 'val': 305, 'type': 'clean'},
-                {'time': '18:00', 'val': 430, 'type': 'high'},
-                {'time': '20:00', 'val': 455, 'type': 'high'},
-                {'time': '22:00', 'val': 380, 'type': 'med'},
-              ]
-            : [
-                {'time': '12:00', 'val': 412, 'type': 'high'},
-                {'time': '15:00', 'val': 286, 'type': 'clean'},
-                {'time': '18:00', 'val': 440, 'type': 'high'},
-                {'time': '21:00', 'val': 465, 'type': 'high'},
-                {'time': '00:00', 'val': 340, 'type': 'med'},
-                {'time': '03:00', 'val': 320, 'type': 'med'},
-                {'time': '06:00', 'val': 390, 'type': 'med'},
-                {'time': '09:00', 'val': 330, 'type': 'clean'},
-              ];
+  Widget _buildForecastChart(Prediction prediction) {
+    final points = prediction.dataPoints;
+    final values = points.map((p) => p.predictedIntensity).toList();
+    final minVal = values.reduce((a, b) => a < b ? a : b);
+    final maxVal = values.reduce((a, b) => a > b ? a : b);
+    final span = (maxVal - minVal).abs() < 1.0 ? 1.0 : (maxVal - minVal);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -213,57 +338,65 @@ class _PredictionScreenState extends State<PredictionScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('FORECAST CURVE (gCO₂/kWh)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white)),
+              const Flexible(
+                child: Text(
+                  'FORECAST CURVE (gCO₂/kWh)',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white),
+                ),
+              ),
               Row(
                 children: [
-                  _buildLegendItem('Clean', AppTheme.primaryGreen),
+                  _buildLegendItem('Low', AppTheme.primaryGreen),
                   const SizedBox(width: 8),
-                  _buildLegendItem('Normal', AppTheme.primaryYellow),
+                  _buildLegendItem('Mid', AppTheme.primaryYellow),
                   const SizedBox(width: 8),
-                  _buildLegendItem('High Carbon', Colors.redAccent),
+                  _buildLegendItem('High', Colors.redAccent),
                 ],
               ),
             ],
           ),
           const SizedBox(height: 20),
           SizedBox(
-            height: 140,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: points.map((p) {
-                final val = p['val'] as int;
-                final type = p['type'] as String;
-                final color = type == 'clean'
-                    ? AppTheme.primaryGreen
-                    : type == 'med'
-                        ? AppTheme.primaryYellow
-                        : Colors.redAccent;
+            height: 150,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: points.map((p) {
+                  final normalized = (p.predictedIntensity - minVal) / span;
+                  final color = normalized < 0.34
+                      ? AppTheme.primaryGreen
+                      : (normalized < 0.67 ? AppTheme.primaryYellow : Colors.redAccent);
+                  final height = (normalized * 88.0) + 22.0;
 
-                // Height scaled from 200 to 500
-                final height = ((val - 200) / 300.0) * 100 + 20;
-
-                return Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Text('$val', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: color)),
-                    const SizedBox(height: 4),
-                    Container(
-                      width: 22,
-                      height: height,
-                      decoration: BoxDecoration(
-                        color: color.withOpacity(0.85),
-                        borderRadius: BorderRadius.circular(6),
-                        boxShadow: [
-                          BoxShadow(color: color.withOpacity(0.3), blurRadius: 4, spreadRadius: 0),
-                        ],
-                      ),
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Text(
+                          p.predictedIntensity.toStringAsFixed(0),
+                          style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: color),
+                        ),
+                        const SizedBox(height: 4),
+                        Container(
+                          width: 22,
+                          height: height,
+                          decoration: BoxDecoration(
+                            color: color.withOpacity(0.85),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          Helpers.formatTime(p.time),
+                          style: const TextStyle(fontSize: 9, color: Colors.white54),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 6),
-                    Text(p['time'] as String, style: const TextStyle(fontSize: 9, color: Colors.white54)),
-                  ],
-                );
-              }).toList(),
+                  );
+                }).toList(),
+              ),
             ),
           ),
         ],
@@ -281,7 +414,11 @@ class _PredictionScreenState extends State<PredictionScreen> {
     );
   }
 
-  Widget _buildBestWindowsSection() {
+  Widget _buildBestWindowsSection(Prediction prediction) {
+    final savingText = prediction.estimatedCarbonSavingPercent != null
+        ? '${prediction.estimatedCarbonSavingPercent!.toStringAsFixed(1)}% vs window avg'
+        : 'Computed from forecast';
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -295,21 +432,21 @@ class _PredictionScreenState extends State<PredictionScreen> {
           const Text('OPTIMAL OPERATING WINDOWS', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
           const SizedBox(height: 12),
           _buildWindowCard(
-            title: 'BEST CLEAN ENERGY WINDOW',
-            time: '14:00 – 17:00 Today',
-            saving: '18.4 kg CO₂ per cycle',
-            detail: 'Solar penetration peaks at 68% on the grid. Recommended for industrial compressors & battery charging.',
+            title: 'BEST EV CHARGING WINDOW (4H)',
+            time: prediction.bestChargingTime,
+            saving: savingText,
+            detail: 'Lowest contiguous 4-hour average in the returned ${_selectedHours}h forecast.',
             color: AppTheme.primaryGreen,
-            icon: Icons.eco,
+            icon: Icons.ev_station,
           ),
           const SizedBox(height: 10),
           _buildWindowCard(
-            title: 'SECONDARY OVERNIGHT WINDOW',
-            time: '02:00 – 05:00 Tomorrow',
-            saving: '12.1 kg CO₂ per cycle',
-            detail: 'Off-peak thermal baseload with favorable grid tariff. Recommended for continuous smelting.',
+            title: 'BEST APPLIANCE WINDOW (2H)',
+            time: prediction.bestApplianceTime,
+            saving: prediction.modelType ?? 'RandomForest',
+            detail: 'Lowest contiguous 2-hour average in the returned ${_selectedHours}h forecast.',
             color: AppTheme.primaryCyan,
-            icon: Icons.nightlight_round,
+            icon: Icons.power,
           ),
         ],
       ),
@@ -345,49 +482,44 @@ class _PredictionScreenState extends State<PredictionScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(time, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white)),
-              Text('Save $saving', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color)),
+              Flexible(
+                child: Text(time, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white)),
+              ),
+              Text(saving, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color)),
             ],
           ),
           const SizedBox(height: 4),
-          Text(detail, style: TextStyle(fontSize: 11, color: Colors.white.withOpacity(0.6), height: 1.3)),
+          Text(detail, style: TextStyle(fontSize: 11, color: Colors.white.withOpacity(0.65), height: 1.3)),
         ],
       ),
     );
   }
 
-  Widget _buildRecommendationCard() {
-    return Consumer<PredictionProvider>(
-      builder: (context, provider, _) {
-        final rec = provider.prediction24h?.recommendation ??
-            'AI Engine Recommendation: Shift heavy batch loads from 18:00 (coal peak 440 gCO₂/kWh) to 14:30 (solar high 286 gCO₂/kWh) to reduce daily Scope 2 emissions by 14.8%.';
-
-        return Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppTheme.surfaceDark,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.2)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildRecommendationCard(Prediction prediction) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceDark,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
             children: [
-              const Row(
-                children: [
-                  Icon(Icons.smart_toy, color: AppTheme.primaryGreen, size: 18),
-                  SizedBox(width: 8),
-                  Text('AI LOAD-SHIFTING DISPATCH', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                rec,
-                style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.8), height: 1.4),
-              ),
+              Icon(Icons.smart_toy, color: AppTheme.primaryGreen, size: 18),
+              SizedBox(width: 8),
+              Text('AI LOAD-SHIFTING DISPATCH', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
             ],
           ),
-        );
-      },
+          const SizedBox(height: 10),
+          Text(
+            prediction.recommendation,
+            style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.85), height: 1.4),
+          ),
+        ],
+      ),
     );
   }
 }

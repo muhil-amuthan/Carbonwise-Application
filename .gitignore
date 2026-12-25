@@ -71,6 +71,12 @@ carbonwise-iot/esp32/platformio.ini
 .env.production
 *.secret
 credentials.json
+carbonwise-mobile/android/key.properties
+carbonwise-mobile/android/local.properties
+*.jks
+*.keystore
+carbonwise-iot/**/secrets.h
+carbonwise-ai/venv_runtime/
 
 # Node
 node_modules/

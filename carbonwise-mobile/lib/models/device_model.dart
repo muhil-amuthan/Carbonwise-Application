@@ -30,15 +30,17 @@ class Device {
 
   factory Device.fromJson(Map<String, dynamic> json) {
     return Device(
-      id: json['id'],
-      userId: json['userId'],
-      name: json['name'],
-      type: json['type'],
-      powerRating: (json['powerRating'] as num).toDouble(),
-      isActive: json['isActive'] ?? false,
-      isScheduled: json['isScheduled'] ?? false,
-      scheduleId: json['scheduleId'],
-      createdAt: DateTime.parse(json['createdAt']),
+      id: json['id']?.toString() ?? '',
+      userId: json['userId']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      type: json['type']?.toString() ?? '',
+      powerRating: (json['powerRating'] as num?)?.toDouble() ?? 0.0,
+      isActive: json['isActive'] == true,
+      isScheduled: json['isScheduled'] == true,
+      scheduleId: json['scheduleId']?.toString(),
+      createdAt: json['createdAt'] != null
+          ? (DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now())
+          : DateTime.now(),
     );
   }
 

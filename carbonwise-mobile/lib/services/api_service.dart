@@ -91,8 +91,10 @@ class ApiService {
         requestPath.contains('/auth/register') ||
         requestPath.contains('/auth/refresh');
 
-    // Attempt token refresh on 401 for protected endpoints only
-    if (err.response?.statusCode == 401 && !isAuthEndpoint) {
+    // Attempt token refresh once on 401 for protected endpoints only
+    if (err.response?.statusCode == 401 &&
+        !isAuthEndpoint &&
+        err.requestOptions.extra['authRetried'] != true) {
       final prefs = await SharedPreferences.getInstance();
       final refreshToken = prefs.getString(AppConstants.refreshTokenKey);
       if (refreshToken != null && refreshToken.isNotEmpty) {
@@ -102,8 +104,13 @@ class ApiService {
             'refreshToken': refreshToken,
           });
           final newToken = response.data['token'];
+          final newRefreshToken = response.data['refreshToken'];
           if (newToken != null) {
             await prefs.setString(AppConstants.tokenKey, newToken.toString());
+            if (newRefreshToken != null) {
+              await prefs.setString(AppConstants.refreshTokenKey, newRefreshToken.toString());
+            }
+            err.requestOptions.extra['authRetried'] = true;
             err.requestOptions.headers['Authorization'] = 'Bearer $newToken';
             final retryResponse = await _dio.fetch(err.requestOptions);
             return handler.resolve(retryResponse);
@@ -169,6 +176,14 @@ class ApiService {
         return ApiException(
           statusCode: 404,
           message: serverMessage ?? 'The requested resource was not found.',
+          data: responseData,
+        );
+      }
+
+      if (statusCode == 503) {
+        return ApiException(
+          statusCode: 503,
+          message: serverMessage ?? 'Service is temporarily unavailable.',
           data: responseData,
         );
       }

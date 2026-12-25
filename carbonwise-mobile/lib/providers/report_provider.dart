@@ -18,62 +18,54 @@ class ReportProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
 
-  Future<void> fetchDailyReport() async {
+  Future<void> _loadReport(
+    Future<Report?> Function() loader,
+    void Function(Report?) setter,
+  ) async {
     _isLoading = true;
+    _error = null;
     notifyListeners();
-
     try {
-      _dailyReport = await _repository.fetchDailyReport();
-      _isLoading = false;
-      notifyListeners();
+      setter(await loader());
     } catch (e) {
       _error = e.toString();
+    } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  Future<void> fetchWeeklyReport() async {
-    _isLoading = true;
-    notifyListeners();
+  Future<void> fetchDailyReport() =>
+      _loadReport(_repository.fetchDailyReport, (r) => _dailyReport = r);
 
-    try {
-      _weeklyReport = await _repository.fetchWeeklyReport();
-      _isLoading = false;
-      notifyListeners();
-    } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
+  Future<void> fetchWeeklyReport() =>
+      _loadReport(_repository.fetchWeeklyReport, (r) => _weeklyReport = r);
 
-  Future<void> fetchMonthlyReport() async {
-    _isLoading = true;
-    notifyListeners();
-
-    try {
-      _monthlyReport = await _repository.fetchMonthlyReport();
-      _isLoading = false;
-      notifyListeners();
-    } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
+  Future<void> fetchMonthlyReport() =>
+      _loadReport(_repository.fetchMonthlyReport, (r) => _monthlyReport = r);
 
   Future<void> fetchAllReports() async {
     _isLoading = true;
     _error = null;
     notifyListeners();
-    try {
-      await Future.wait([
-        fetchDailyReport(),
-        fetchWeeklyReport(),
-        fetchMonthlyReport(),
-      ]);
-    } catch (_) {}
+
+    final errors = <String>[];
+    await Future.wait([
+      _repository.fetchDailyReport().then((r) => _dailyReport = r).catchError((Object e) {
+        errors.add('daily: $e');
+        return null;
+      }),
+      _repository.fetchWeeklyReport().then((r) => _weeklyReport = r).catchError((Object e) {
+        errors.add('weekly: $e');
+        return null;
+      }),
+      _repository.fetchMonthlyReport().then((r) => _monthlyReport = r).catchError((Object e) {
+        errors.add('monthly: $e');
+        return null;
+      }),
+    ]);
+
+    _error = errors.isEmpty ? null : errors.join(' | ');
     _isLoading = false;
     notifyListeners();
   }
