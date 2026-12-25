@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../models/schedule_model.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/device_provider.dart';
+import '../../providers/prediction_provider.dart';
+import '../../providers/schedule_provider.dart';
 
 class SchedulerScreen extends StatefulWidget {
   const SchedulerScreen({super.key});
@@ -11,331 +16,376 @@ class SchedulerScreen extends StatefulWidget {
 }
 
 class _SchedulerScreenState extends State<SchedulerScreen> {
-  final List<Map<String, dynamic>> _schedules = [
-    {
-      'title': 'EV Charging (AI Optimized)',
-      'time': '11:00 AM – 2:00 PM',
-      'device': 'EV Home Charger',
-      'saving': '32% CO₂ Saved',
-      'isAi': true,
-      'enabled': true,
-    },
-    {
-      'title': 'Dishwasher Eco Cycle',
-      'time': '1:30 PM – 3:00 PM',
-      'device': 'Smart Washing Machine',
-      'saving': '24% CO₂ Saved',
-      'isAi': false,
-      'enabled': true,
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final auth = context.read<AuthProvider>();
+      if (!auth.isGuestMode) {
+        context.read<ScheduleProvider>().loadSchedules();
+        context.read<DeviceProvider>().fetchDevices();
+      }
+      context.read<PredictionProvider>().fetchPrediction24h();
+    });
+  }
+
+  Future<void> _refresh() async {
+    final auth = context.read<AuthProvider>();
+    if (!auth.isGuestMode) {
+      await Future.wait([
+        context.read<ScheduleProvider>().loadSchedules(),
+        context.read<DeviceProvider>().fetchDevices(),
+      ]);
+    }
+    if (mounted) {
+      await context.read<PredictionProvider>().fetchPrediction24h();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final schedProvider = context.watch<ScheduleProvider>();
+    final pred = context.watch<PredictionProvider>().prediction24h;
+    final deviceMap = {
+      for (final d in context.watch<DeviceProvider>().devices) d.id: d.name,
+    };
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Appliance Scheduler')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [AppTheme.primaryGreen.withOpacity(0.15), AppTheme.primaryCyan.withOpacity(0.08)],
-                ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
-              ),
-              child: const Row(
+      backgroundColor: AppTheme.backgroundDark,
+      appBar: AppBar(
+        backgroundColor: AppTheme.surfaceDark,
+        title: const Text('Appliance Scheduler'),
+        actions: [
+          if (!auth.isGuestMode)
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              onPressed: schedProvider.isLoading ? null : _refresh,
+            ),
+        ],
+      ),
+      floatingActionButton: auth.isGuestMode
+          ? null
+          : FloatingActionButton.extended(
+              backgroundColor: AppTheme.primaryGreen,
+              foregroundColor: AppTheme.backgroundDark,
+              onPressed: _showCreateScheduleDialog,
+              icon: const Icon(Icons.add_alarm),
+              label: const Text('New Schedule',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+      body: auth.isGuestMode
+          ? _buildGuestNotice()
+          : RefreshIndicator(
+              color: AppTheme.primaryGreen,
+              onRefresh: _refresh,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 92),
                 children: [
-                  Icon(Icons.bolt, color: AppTheme.primaryGreen, size: 32),
-                  SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Clean Energy Window Active',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.primaryGreen),
-                        ),
-                        SizedBox(height: 4),
-                        Text(
-                          'Solar generation is peaking now. Shift heavy loads to maximize green energy.',
-                          style: TextStyle(fontSize: 13, color: Colors.white70),
-                        ),
-                      ],
+                  _buildForecastBanner(pred?.bestApplianceTime, pred?.isLive == true),
+                  const SizedBox(height: 16),
+                  if (schedProvider.error != null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryRed.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(schedProvider.error!,
+                          style: const TextStyle(color: Colors.white)),
                     ),
-                  ),
+                  if (schedProvider.isLoading && schedProvider.schedules.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 40),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                            color: AppTheme.primaryGreen),
+                      ),
+                    )
+                  else if (schedProvider.schedules.isEmpty)
+                    const Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text(
+                          'No schedules saved yet. Register a device and tap "New Schedule" to persist an appliance schedule to the backend.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white70),
+                        ),
+                      ),
+                    )
+                  else
+                    ...schedProvider.schedules.map((s) => _buildScheduleCard(
+                          s,
+                          deviceMap[s.deviceId] ?? s.deviceId,
+                        )),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
-            const Text('Create New Schedule', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 12),
-            Row(
+    );
+  }
+
+  Widget _buildGuestNotice() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: Card(
-                    child: InkWell(
-                      onTap: _showManualScheduleDialog,
-                      borderRadius: BorderRadius.circular(16),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(color: AppTheme.primaryCyan.withOpacity(0.15), shape: BoxShape.circle),
-                              child: const Icon(Icons.edit_calendar, color: AppTheme.primaryCyan, size: 24),
-                            ),
-                            const SizedBox(height: 10),
-                            const Text('Manual Time', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                            const SizedBox(height: 4),
-                            const Text('Custom hours', style: TextStyle(fontSize: 12, color: Colors.white54)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                const Icon(Icons.lock_outline,
+                    color: AppTheme.primaryYellow, size: 40),
+                const SizedBox(height: 10),
+                const Text('Sign in required',
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white)),
+                const SizedBox(height: 6),
+                const Text(
+                  'Schedules are persisted in the backend database and are unavailable in demo/guest mode.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white70),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Card(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: const BorderSide(color: AppTheme.primaryGreen, width: 1.2),
-                    ),
-                    child: InkWell(
-                      onTap: _showAiScheduleDialog,
-                      borderRadius: BorderRadius.circular(16),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(color: AppTheme.primaryGreen.withOpacity(0.15), shape: BoxShape.circle),
-                              child: const Icon(Icons.smart_toy, color: AppTheme.primaryGreen, size: 24),
-                            ),
-                            const SizedBox(height: 10),
-                            const Text('AI Eco Optimizer', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.primaryGreen)),
-                            const SizedBox(height: 4),
-                            const Text('Auto lowest CO₂', style: TextStyle(fontSize: 12, color: Colors.white54)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  onPressed: () => context.go('/login'),
+                  child: const Text('Go to Sign In'),
                 ),
               ],
             ),
-            const SizedBox(height: 28),
-            const Text('Active Automation Schedules', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 12),
-            ...List.generate(_schedules.length, (index) {
-              final s = _schedules[index];
-              return Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: (s['isAi'] ? AppTheme.primaryGreen : AppTheme.primaryCyan).withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          s['isAi'] ? Icons.smart_toy : Icons.schedule,
-                          color: s['isAi'] ? AppTheme.primaryGreen : AppTheme.primaryCyan,
-                          size: 24,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(s['title'], style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                            const SizedBox(height: 4),
-                            Text('${s['device']} • ${s['time']}', style: const TextStyle(fontSize: 12, color: Colors.white54)),
-                            const SizedBox(height: 2),
-                            Text(s['saving'], style: const TextStyle(fontSize: 12, color: AppTheme.primaryGreen, fontWeight: FontWeight.w500)),
-                          ],
-                        ),
-                      ),
-                      Switch(
-                        value: s['enabled'],
-                        activeColor: AppTheme.primaryGreen,
-                        onChanged: (val) {
-                          setState(() => s['enabled'] = val);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('${s['title']} ${val ? 'enabled' : 'paused'}'),
-                              duration: const Duration(seconds: 1),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  void _showManualScheduleDialog() {
-    final devices = context.read<DeviceProvider>().devices;
-    String selectedDevice = devices.isNotEmpty ? devices.first.name : 'Smart Appliance';
-    TimeOfDay startTime = const TimeOfDay(hour: 14, minute: 0);
-    TimeOfDay endTime = const TimeOfDay(hour: 16, minute: 0);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlg) => AlertDialog(
-          title: const Text('New Manual Schedule'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String>(
-                value: selectedDevice,
-                decoration: const InputDecoration(labelText: 'Select Appliance'),
-                items: (devices.isNotEmpty ? devices.map((d) => d.name) : ['Living Room AC', 'EV Charger', 'Washing Machine'])
-                    .map((d) => DropdownMenuItem(value: d, child: Text(d)))
-                    .toList(),
-                onChanged: (v) => setDlg(() => selectedDevice = v!),
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Start Time', style: TextStyle(fontSize: 14)),
-                trailing: TextButton(
-                  onPressed: () async {
-                    final t = await showTimePicker(context: context, initialTime: startTime);
-                    if (t != null) setDlg(() => startTime = t);
-                  },
-                  child: Text(startTime.format(context), style: const TextStyle(fontWeight: FontWeight.bold)),
+  Widget _buildForecastBanner(String? window, bool isLive) {
+    final hasWindow =
+        window != null && window.isNotEmpty && window != 'Not available';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceDark,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: (isLive ? AppTheme.primaryGreen : AppTheme.primaryYellow)
+              .withValues(alpha: 0.35),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.bolt,
+              color: isLive ? AppTheme.primaryGreen : AppTheme.primaryYellow),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hasWindow
+                      ? 'Suggested Window: $window'
+                      : 'Forecast window currently unavailable',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, color: Colors.white),
                 ),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('End Time', style: TextStyle(fontSize: 14)),
-                trailing: TextButton(
-                  onPressed: () async {
-                    final t = await showTimePicker(context: context, initialTime: endTime);
-                    if (t != null) setDlg(() => endTime = t);
-                  },
-                  child: Text(endTime.format(context), style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 2),
+                Text(
+                  isLive
+                      ? 'Based on live grid forecast.'
+                      : 'Derived from historical All-India National Grid RF proxy (not live telemetry).',
+                  style: const TextStyle(fontSize: 11, color: Colors.white60),
                 ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                setState(() {
-                  _schedules.add({
-                    'title': '$selectedDevice Schedule',
-                    'time': '${startTime.format(context)} – ${endTime.format(context)}',
-                    'device': selectedDevice,
-                    'saving': '18% CO₂ Saved',
-                    'isAi': false,
-                    'enabled': true,
-                  });
-                });
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Manual schedule created for $selectedDevice!')),
-                );
-              },
-              child: const Text('Save Schedule'),
+              ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScheduleCard(Schedule s, String deviceName) {
+    final isCancelled = s.status.toUpperCase() == 'CANCELLED';
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        leading: Icon(
+          s.isAiRecommended ? Icons.smart_toy : Icons.schedule,
+          color: isCancelled
+              ? Colors.white38
+              : (s.isAiRecommended
+                  ? AppTheme.primaryGreen
+                  : AppTheme.primaryCyan),
+        ),
+        title: Text(
+          '$deviceName • ${s.status}',
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: isCancelled ? Colors.white54 : Colors.white,
+          ),
+        ),
+        subtitle: Text(
+          '${s.startTime.toLocal()} → ${s.endTime.toLocal()}${s.estimatedCarbonSaving > 0 ? '\nEst. saving: ${s.estimatedCarbonSaving.toStringAsFixed(1)}%' : ''}',
+          style: const TextStyle(fontSize: 11, color: Colors.white60),
+        ),
+        trailing: PopupMenuButton<String>(
+          onSelected: (action) async {
+            final p = context.read<ScheduleProvider>();
+            if (action == 'cancel') {
+              await p.updateStatus(s.id, 'CANCELLED');
+            } else if (action == 'pending') {
+              await p.updateStatus(s.id, 'PENDING');
+            } else if (action == 'delete') {
+              await p.deleteSchedule(s.id);
+            }
+          },
+          itemBuilder: (_) => [
+            if (!isCancelled)
+              const PopupMenuItem(value: 'cancel', child: Text('Cancel')),
+            if (isCancelled)
+              const PopupMenuItem(value: 'pending', child: Text('Restore')),
+            const PopupMenuItem(value: 'delete', child: Text('Delete')),
           ],
         ),
       ),
     );
   }
 
-  void _showAiScheduleDialog() {
+  void _showCreateScheduleDialog() {
     final devices = context.read<DeviceProvider>().devices;
-    String selectedDevice = devices.isNotEmpty ? devices.first.name : 'EV Home Charger';
+    if (devices.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Add a real device first before creating a schedule.'),
+          backgroundColor: AppTheme.primaryYellow,
+        ),
+      );
+      return;
+    }
 
-    showDialog(
+    String selectedDeviceId = devices.first.id;
+    DateTime start = DateTime.now().add(const Duration(hours: 1));
+    DateTime end = start.add(const Duration(hours: 2));
+    bool isAi = false;
+
+    showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlg) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.smart_toy, color: AppTheme.primaryGreen),
-              SizedBox(width: 8),
-              Text('AI Smart Optimization'),
-            ],
-          ),
+          backgroundColor: AppTheme.cardDark,
+          title: const Text('New Schedule', style: TextStyle(color: Colors.white)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'AI will analyze real-time grid forecasts and automatically trigger this appliance during maximum solar production.',
-                style: TextStyle(color: Colors.white70, fontSize: 13),
-              ),
-              const SizedBox(height: 16),
               DropdownButtonFormField<String>(
-                value: selectedDevice,
-                decoration: const InputDecoration(labelText: 'Target Appliance'),
-                items: (devices.isNotEmpty ? devices.map((d) => d.name) : ['EV Home Charger', 'Water Heater', 'Smart Washing Machine'])
-                    .map((d) => DropdownMenuItem(value: d, child: Text(d)))
+                initialValue: selectedDeviceId,
+                dropdownColor: AppTheme.surfaceDark,
+                decoration: const InputDecoration(labelText: 'Device'),
+                items: devices
+                    .map((d) => DropdownMenuItem(value: d.id, child: Text(d.name)))
                     .toList(),
-                onChanged: (v) => setDlg(() => selectedDevice = v!),
+                onChanged: (v) {
+                  if (v != null) setDlg(() => selectedDeviceId = v);
+                },
               ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryGreen.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(10),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Start Time'),
+                subtitle: Text('${start.toLocal()}'.substring(0, 16)),
+                trailing: TextButton(
+                  onPressed: () async {
+                    final t = await showTimePicker(
+                      context: context,
+                      initialTime: TimeOfDay.fromDateTime(start),
+                    );
+                    if (t != null) {
+                      setDlg(() {
+                        start = DateTime(start.year, start.month, start.day,
+                            t.hour, t.minute);
+                        if (!end.isAfter(start)) {
+                          end = start.add(const Duration(hours: 1));
+                        }
+                      });
+                    }
+                  },
+                  child: const Text('Pick'),
                 ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.check_circle_outline, color: AppTheme.primaryGreen, size: 20),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text('Expected Window: 11:00 AM – 2:00 PM (~34% carbon reduction)', style: TextStyle(fontSize: 12, color: AppTheme.primaryGreen)),
-                    ),
-                  ],
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('End Time'),
+                subtitle: Text('${end.toLocal()}'.substring(0, 16)),
+                trailing: TextButton(
+                  onPressed: () async {
+                    final t = await showTimePicker(
+                      context: context,
+                      initialTime: TimeOfDay.fromDateTime(end),
+                    );
+                    if (t != null) {
+                      setDlg(() {
+                        end = DateTime(
+                            end.year, end.month, end.day, t.hour, t.minute);
+                      });
+                    }
+                  },
+                  child: const Text('Pick'),
                 ),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: isAi,
+                title: const Text('Tag as AI-recommended window',
+                    style: TextStyle(fontSize: 12)),
+                onChanged: (v) => setDlg(() => isAi = v == true),
               ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
             ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
+                if (!end.isAfter(start)) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    const SnackBar(
+                        content: Text('End time must be after start time.')),
+                  );
+                  return;
+                }
+                final pred = this.context.read<PredictionProvider>().prediction24h;
+                final created =
+                    await this.context.read<ScheduleProvider>().createSchedule(
+                          deviceId: selectedDeviceId,
+                          startTime: start,
+                          endTime: end,
+                          isAiRecommended: isAi,
+                          estimatedCarbonSaving: isAi
+                              ? pred?.estimatedCarbonSavingPercent
+                              : null,
+                        );
+                if (!ctx.mounted) return;
                 Navigator.pop(ctx);
-                setState(() {
-                  _schedules.insert(0, {
-                    'title': '$selectedDevice (AI Auto-Pilot)',
-                    'time': '11:00 AM – 2:00 PM (Solar Peak)',
-                    'device': selectedDevice,
-                    'saving': '34% Carbon Saved',
-                    'isAi': true,
-                    'enabled': true,
-                  });
-                });
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('AI Eco Automation activated for $selectedDevice!')),
+                if (!mounted) return;
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  SnackBar(
+                    content: Text(created != null
+                        ? 'Schedule saved to backend.'
+                        : (this.context.read<ScheduleProvider>().error ??
+                            'Failed to save schedule.')),
+                    backgroundColor: created != null
+                        ? AppTheme.primaryGreen
+                        : AppTheme.primaryRed,
+                  ),
                 );
               },
-              child: const Text('Activate AI Schedule'),
+              child: const Text('Save'),
             ),
           ],
         ),

@@ -70,3 +70,28 @@ services:
         value: "false"
       - key: CORS_ALLOWED_ORIGIN_PATTERNS
         value: https://carbonwise-application.onrender.com,https://carbonwise.in,https://*.carbonwise.in
+      # External Real-World Data Providers (set secrets manually in Render dashboard)
+      - key: PROVIDER_SYNC_ENABLED
+        value: "false"
+      - key: PROVIDER_ENCRYPTION_KEY
+        generateValue: true
+      - key: ELECTRICITY_MAPS_ENABLED
+        value: "false"
+      - key: ELECTRICITY_MAPS_API_KEY
+        sync: false
+      - key: WATTTIME_ENABLED
+        value: "false"
+      - key: WATTTIME_USERNAME
+        sync: false
+      - key: WATTTIME_PASSWORD
+        sync: false
+      - key: INDIA_GRID_ENABLED
+        value: "false"
+      - key: INDIA_GRID_API_URL
+        sync: false
+      - key: INDIA_GRID_API_KEY
+        sync: false
+      - key: OPENWEATHERMAP_ENABLED
+        value: "false"
+      - key: OPENWEATHERMAP_API_KEY
+        sync: false

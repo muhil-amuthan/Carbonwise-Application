@@ -8,6 +8,8 @@ import com.carbonwise.repository.SensorRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,6 +28,7 @@ public class SensorController {
 
     private final SensorDataRepository sensorDataRepository;
     private final SensorRepository sensorRepository;
+    private final Environment environment;
 
     @Value("${iot.api-key:}")
     private String configuredApiKey;
@@ -40,8 +43,10 @@ public class SensorController {
             if (!MessageDigest.isEqual(expected, provided)) {
                 throw new UnauthorizedException("Invalid or missing IoT API key.");
             }
+        } else if (environment != null && environment.acceptsProfiles(Profiles.of("prod"))) {
+            throw new IllegalStateException("IOT_API_KEY must be configured in production for sensor ingestion.");
         } else {
-            log.warn("IOT_API_KEY is not configured; accepting sensor ingestion without API key validation.");
+            log.warn("IOT_API_KEY is not configured; accepting sensor ingestion in non-prod mode without API key validation.");
         }
 
         validateSensorPayload(request);

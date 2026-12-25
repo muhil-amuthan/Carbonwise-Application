@@ -79,6 +79,38 @@ public class ScheduleController {
         );
     }
 
+    @PutMapping("/{id}")
+    public ResponseEntity<ScheduleDTO> updateScheduleStatus(
+            @PathVariable String id,
+            @RequestBody ScheduleDTO request,
+            Authentication authentication) {
+        Schedule existing = scheduleRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Schedule not found"));
+        SecurityUtils.requireOwnershipOrAdmin(authentication, existing.getUserId());
+
+        if (request == null || request.getStatus() == null || request.getStatus().isBlank()) {
+            throw new IllegalArgumentException("status is required");
+        }
+        String upper = request.getStatus().trim().toUpperCase();
+        if (!java.util.Set.of("PENDING", "RUNNING", "COMPLETED", "CANCELLED").contains(upper)) {
+            throw new IllegalArgumentException("Invalid status. Allowed: PENDING, RUNNING, COMPLETED, CANCELLED");
+        }
+        existing.setStatus(upper);
+        existing.setUpdatedAt(LocalDateTime.now());
+        return ResponseEntity.ok(toDTO(scheduleRepository.save(existing)));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteSchedule(
+            @PathVariable String id,
+            Authentication authentication) {
+        Schedule existing = scheduleRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Schedule not found"));
+        SecurityUtils.requireOwnershipOrAdmin(authentication, existing.getUserId());
+        scheduleRepository.delete(existing);
+        return ResponseEntity.noContent().build();
+    }
+
     private ScheduleDTO toDTO(Schedule s) {
         return ScheduleDTO.builder()
             .id(s.getId())

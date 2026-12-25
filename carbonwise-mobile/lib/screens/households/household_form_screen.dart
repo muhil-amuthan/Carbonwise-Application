@@ -239,8 +239,8 @@ class _HouseholdFormScreenState extends State<HouseholdFormScreen> {
                 if (v == null || v.trim().isEmpty) {
                   return 'Household name is required.';
                 }
-                if (v.trim().length > 120) {
-                  return 'Name must be 120 characters or fewer.';
+                if (v.trim().length > 100) {
+                  return 'Name must be 100 characters or fewer.';
                 }
                 return null;
               },

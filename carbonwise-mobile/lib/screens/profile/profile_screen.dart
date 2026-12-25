@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/api_service.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -13,49 +14,108 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _isEditing = false;
+  bool _isLoading = false;
+  bool _isSaving = false;
+  String? _error;
 
-  late TextEditingController _nameController;
-  late TextEditingController _emailController;
-  late TextEditingController _phoneController;
-  late TextEditingController _orgController;
-  late TextEditingController _roleController;
-  late TextEditingController _locationController;
-  late TextEditingController _industryController;
-  late TextEditingController _targetController;
-  late TextEditingController _budgetController;
+  late final TextEditingController _nameController;
+  late final TextEditingController _phoneController;
+  late final TextEditingController _cityController;
 
-  bool _alertOnPeakGrid = true;
-  bool _alertOnDeviceFault = true;
-  bool _weeklyEmailReport = true;
-  final String _selectedLanguage = 'English (Global)';
+  String _email = '';
+  String _role = '';
+  bool _isVerified = false;
 
   @override
   void initState() {
     super.initState();
-    final auth = context.read<AuthProvider>();
-    _nameController = TextEditingController(text: auth.user?.name ?? 'Dr. Aris Thorne');
-    _emailController = TextEditingController(text: auth.user?.email ?? 'sustainability@alphamega.in');
-    _phoneController = TextEditingController(text: '+91 98401 23456');
-    _orgController = TextEditingController(text: 'Alpha MegaFactory Industrial Corp');
-    _roleController = TextEditingController(text: auth.user?.role ?? 'Chief Sustainability Officer (CSO)');
-    _locationController = TextEditingController(text: 'SIPCOT Industrial Park, Chennai');
-    _industryController = TextEditingController(text: 'Automotive & Heavy Metallurgy');
-    _targetController = TextEditingController(text: '25% Net Scope 1 & 2 Reduction by FY27');
-    _budgetController = TextEditingController(text: '₹1,10,00,000 / month');
+    final user = context.read<AuthProvider>().user;
+    _nameController = TextEditingController(text: user?.name ?? '');
+    _phoneController = TextEditingController(text: user?.phone ?? '');
+    _cityController = TextEditingController(text: user?.city ?? '');
+    _email = user?.email ?? '';
+    _role = user?.role ?? '';
+    _isVerified = user?.isVerified ?? false;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!context.read<AuthProvider>().isGuestMode) {
+        _loadProfile();
+      }
+    });
   }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _emailController.dispose();
     _phoneController.dispose();
-    _orgController.dispose();
-    _roleController.dispose();
-    _locationController.dispose();
-    _industryController.dispose();
-    _targetController.dispose();
-    _budgetController.dispose();
+    _cityController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadProfile() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final resp = await context.read<ApiService>().get('/api/user/profile');
+      if (resp.data is Map && mounted) {
+        final data = Map<String, dynamic>.from(resp.data as Map);
+        setState(() {
+          _nameController.text = data['name']?.toString() ?? '';
+          _phoneController.text = data['phone']?.toString() ?? '';
+          _cityController.text = data['city']?.toString() ?? '';
+          _email = data['email']?.toString() ?? _email;
+          _role = data['role']?.toString() ?? _role;
+          _isVerified = data['isVerified'] == true;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _saveProfile() async {
+    final name = _nameController.text.trim();
+    if (name.isEmpty || name.length > 100) {
+      setState(() => _error = 'Name must be between 1 and 100 characters.');
+      return;
+    }
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+    try {
+      final resp = await context.read<ApiService>().put(
+        '/api/user/profile',
+        data: {
+          'name': name,
+          'phone': _phoneController.text.trim(),
+          'city': _cityController.text.trim(),
+        },
+      );
+      if (resp.data is Map && mounted) {
+        final data = Map<String, dynamic>.from(resp.data as Map);
+        _nameController.text = data['name']?.toString() ?? name;
+        _phoneController.text = data['phone']?.toString() ?? '';
+        _cityController.text = data['city']?.toString() ?? '';
+      }
+      if (!mounted) return;
+      setState(() => _isEditing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profile saved to backend.'),
+          backgroundColor: AppTheme.primaryGreen,
+        ),
+      );
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   @override
@@ -66,356 +126,259 @@ class _ProfileScreenState extends State<ProfileScreen> {
       backgroundColor: AppTheme.backgroundDark,
       appBar: AppBar(
         backgroundColor: AppTheme.surfaceDark,
-        elevation: 0,
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('ENTERPRISE PROFILE', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: Colors.white)),
-            Text('Industrial Organization & Audit Settings', style: TextStyle(fontSize: 10, color: AppTheme.primaryGreen, fontWeight: FontWeight.w600)),
-          ],
-        ),
+        title: const Text('Profile & Account'),
         actions: [
-          IconButton(
-            icon: Icon(_isEditing ? Icons.check : Icons.edit_outlined, color: AppTheme.primaryGreen),
-            onPressed: () {
-              if (_isEditing) {
-                _saveProfile();
-              } else {
-                setState(() => _isEditing = true);
-              }
-            },
-            tooltip: _isEditing ? 'Save Changes' : 'Edit Profile',
-          ),
+          if (!auth.isGuestMode)
+            IconButton(
+              icon: Icon(_isEditing ? Icons.check : Icons.edit_outlined,
+                  color: AppTheme.primaryGreen),
+              tooltip: _isEditing ? 'Save Changes' : 'Edit Profile',
+              onPressed: _isSaving
+                  ? null
+                  : () {
+                      if (_isEditing) {
+                        _saveProfile();
+                      } else {
+                        setState(() => _isEditing = true);
+                      }
+                    },
+            ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            _buildAvatarHeader(auth),
-            const SizedBox(height: 20),
-            _buildOrganizationCard(),
-            const SizedBox(height: 16),
-            _buildSustainabilityTargetsCard(),
-            const SizedBox(height: 16),
-            _buildNotificationPrefsCard(),
-            const SizedBox(height: 16),
-            _buildSecurityAndAuditCard(auth),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppTheme.primaryGreen,
-                  side: const BorderSide(color: AppTheme.primaryGreen),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-                icon: const Icon(Icons.home_outlined, size: 18),
-                label: const Text('MANAGE HOUSEHOLDS & ELECTRICITY',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                onPressed: () => context.push('/households'),
-              ),
-            ),
-            const SizedBox(height: 24),
-            _buildActionButtons(auth),
-            const SizedBox(height: 32),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAvatarHeader(AuthProvider auth) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceDark,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.06)),
-      ),
-      child: Column(
-        children: [
-          Stack(
-            children: [
-              CircleAvatar(
-                radius: 42,
-                backgroundColor: AppTheme.primaryGreen.withOpacity(0.15),
-                child: const Text('CSO', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppTheme.primaryGreen)),
-              ),
-              if (_isEditing)
-                Positioned(
-                  bottom: 0,
-                  right: 0,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: const BoxDecoration(color: AppTheme.primaryGreen, shape: BoxShape.circle),
-                    child: const Icon(Icons.camera_alt, size: 16, color: AppTheme.backgroundDark),
+      body: auth.isGuestMode
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.person_outline,
+                            color: AppTheme.primaryYellow, size: 42),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Demo / Guest Session',
+                          style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Sign in with a CarbonWise account to view or edit your backend profile.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white70),
+                        ),
+                        const SizedBox(height: 14),
+                        ElevatedButton(
+                          onPressed: () {
+                            auth.logout();
+                            context.go('/login');
+                          },
+                          child: const Text('Go to Sign In'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (_isEditing)
-            TextField(
-              controller: _nameController,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
-              decoration: const InputDecoration(border: UnderlineInputBorder(), hintText: 'Full Name'),
-            )
-          else
-            Text(_nameController.text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
-          const SizedBox(height: 4),
-          Text(_emailController.text, style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.5))),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryGreen.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(_roleController.text, style: const TextStyle(color: AppTheme.primaryGreen, fontSize: 11, fontWeight: FontWeight.bold)),
               ),
-              if (auth.isGuestMode) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryYellow.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(20),
+            )
+          : RefreshIndicator(
+              color: AppTheme.primaryGreen,
+              onRefresh: _loadProfile,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (_isLoading)
+                    const LinearProgressIndicator(color: AppTheme.primaryGreen),
+                  if (_error != null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryRed.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(_error!,
+                          style: const TextStyle(color: Colors.white)),
+                    ),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        children: [
+                          CircleAvatar(
+                            radius: 34,
+                            backgroundColor:
+                                AppTheme.primaryGreen.withValues(alpha: 0.15),
+                            child: Text(
+                              _nameController.text.isNotEmpty
+                                  ? _nameController.text[0].toUpperCase()
+                                  : 'U',
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.primaryGreen,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            _nameController.text.isNotEmpty
+                                ? _nameController.text
+                                : 'Unnamed User',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(_email.isNotEmpty ? _email : 'No email loaded',
+                              style: const TextStyle(
+                                  fontSize: 12, color: Colors.white60)),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              if (_role.isNotEmpty)
+                                Chip(
+                                  label: Text(_role,
+                                      style: const TextStyle(fontSize: 11)),
+                                ),
+                              Chip(
+                                label: Text(
+                                  _isVerified ? 'VERIFIED' : 'UNVERIFIED',
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  child: const Text('DEMO MODE', style: TextStyle(color: AppTheme.primaryYellow, fontSize: 10, fontWeight: FontWeight.bold)),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOrganizationCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceDark,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.06)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.business, color: AppTheme.primaryCyan, size: 18),
-              SizedBox(width: 8),
-              Text('ENTERPRISE & FACILITY DETAILS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.6)),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _buildFieldRow('Enterprise Name', _orgController),
-          _buildFieldRow('Industrial Sector', _industryController),
-          _buildFieldRow('Facility Location', _locationController),
-          _buildFieldRow('Official Phone', _phoneController),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSustainabilityTargetsCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceDark,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.06)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.track_changes, color: AppTheme.primaryGreen, size: 18),
-              SizedBox(width: 8),
-              Text('SUSTAINABILITY COMMITMENTS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.6)),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _buildFieldRow('Decarbonization Target', _targetController),
-          _buildFieldRow('Monthly Sustainability Budget', _budgetController),
-          _buildStaticRow('Preferred Renewable Mix', 'Rooftop Solar 500kW + Green PPA'),
-          _buildStaticRow('ESG Reporting Standard', 'BRSR Core • GHG Protocol Corporate Standard'),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFieldRow(String label, TextEditingController controller) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.4), fontWeight: FontWeight.bold)),
-          const SizedBox(height: 2),
-          if (_isEditing)
-            TextField(
-              controller: controller,
-              style: const TextStyle(fontSize: 13, color: Colors.white),
-              decoration: const InputDecoration(
-                contentPadding: EdgeInsets.symmetric(vertical: 6),
-                isDense: true,
+                  const SizedBox(height: 14),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'ACCOUNT DETAILS',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _nameController,
+                            enabled: _isEditing,
+                            decoration:
+                                const InputDecoration(labelText: 'Full Name'),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _phoneController,
+                            enabled: _isEditing,
+                            decoration:
+                                const InputDecoration(labelText: 'Phone'),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _cityController,
+                            enabled: _isEditing,
+                            decoration:
+                                const InputDecoration(labelText: 'City'),
+                          ),
+                          if (_isEditing) ...[
+                            const SizedBox(height: 14),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: _isSaving
+                                        ? null
+                                        : () {
+                                            setState(() => _isEditing = false);
+                                            _loadProfile();
+                                          },
+                                    child: const Text('Cancel'),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: ElevatedButton(
+                                    onPressed: _isSaving ? null : _saveProfile,
+                                    child: _isSaving
+                                        ? const SizedBox(
+                                            width: 18,
+                                            height: 18,
+                                            child: CircularProgressIndicator(
+                                                strokeWidth: 2),
+                                          )
+                                        : const Text('Save'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.primaryGreen,
+                      side: const BorderSide(color: AppTheme.primaryGreen),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    icon: const Icon(Icons.home_outlined, size: 18),
+                    label: const Text('MANAGE HOUSEHOLDS & ELECTRICITY',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    onPressed: () => context.push('/households'),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.primaryCyan,
+                      side: const BorderSide(color: AppTheme.primaryCyan),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    icon: const Icon(Icons.public, size: 18),
+                    label: const Text('GRID, WEATHER & RENEWABLES',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    onPressed: () => context.push('/providers'),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Colors.redAccent),
+                      ),
+                      icon: const Icon(Icons.logout, color: Colors.redAccent),
+                      label: const Text(
+                        'LOGOUT',
+                        style: TextStyle(
+                            color: Colors.redAccent,
+                            fontWeight: FontWeight.bold),
+                      ),
+                      onPressed: () {
+                        auth.logout();
+                        context.go('/login');
+                      },
+                    ),
+                  ),
+                ],
               ),
-            )
-          else
-            Text(controller.text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white70)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStaticRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.4), fontWeight: FontWeight.bold)),
-          const SizedBox(height: 2),
-          Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white70)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNotificationPrefsCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceDark,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.06)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.notifications_active_outlined, color: AppTheme.primaryYellow, size: 18),
-              SizedBox(width: 8),
-              Text('INTELLIGENT ALERT PREFERENCES', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.6)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Peak Grid Intensity Alerts (>450 gCO₂/kWh)', style: TextStyle(fontSize: 12, color: Colors.white70)),
-            value: _alertOnPeakGrid,
-            activeColor: AppTheme.primaryGreen,
-            onChanged: (val) => setState(() => _alertOnPeakGrid = val),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Asset Energy Spike / Anomaly Detection', style: TextStyle(fontSize: 12, color: Colors.white70)),
-            value: _alertOnDeviceFault,
-            activeColor: AppTheme.primaryGreen,
-            onChanged: (val) => setState(() => _alertOnDeviceFault = val),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Weekly ESG Executive Summary Email', style: TextStyle(fontSize: 12, color: Colors.white70)),
-            value: _weeklyEmailReport,
-            activeColor: AppTheme.primaryGreen,
-            onChanged: (val) => setState(() => _weeklyEmailReport = val),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSecurityAndAuditCard(AuthProvider auth) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceDark,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.06)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.shield_outlined, color: AppTheme.primaryGreen, size: 18),
-              SizedBox(width: 8),
-              Text('SECURITY & AUDIT TRAILS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.6)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _buildStaticRow('Interface Language', _selectedLanguage),
-          _buildStaticRow('Cryptographic Protocol', 'TLS 1.3 • AES-256 Encrypted Telemetry'),
-          _buildStaticRow('Active Session Key', 'JWT HMAC-SHA256 • Verified by Backend'),
-          _buildStaticRow('Auditor Role', 'Level-3 Carbon Auditor Clearance Granted'),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActionButtons(AuthProvider auth) {
-    return Column(
-      children: [
-        if (_isEditing)
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => setState(() => _isEditing = false),
-                  child: const Text('CANCEL'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryGreen),
-                  onPressed: _saveProfile,
-                  child: const Text('SAVE CHANGES', style: TextStyle(color: AppTheme.backgroundDark, fontWeight: FontWeight.bold)),
-                ),
-              ),
-            ],
-          )
-        else
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: Colors.redAccent),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              icon: const Icon(Icons.logout, color: Colors.redAccent, size: 18),
-              label: const Text('LOGOUT OF INDUSTRIAL OS', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
-              onPressed: () {
-                auth.logout();
-                context.go('/login');
-              },
             ),
-          ),
-      ],
-    );
-  }
-
-  void _saveProfile() {
-    setState(() => _isEditing = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Enterprise Profile updated successfully!'),
-        backgroundColor: AppTheme.primaryGreen,
-        behavior: SnackBarBehavior.floating,
-      ),
     );
   }
 }

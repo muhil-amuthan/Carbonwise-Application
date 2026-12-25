@@ -1,0 +1,14 @@
+# Example Mosquitto ACL file (copy to `acl` and mount read-only in production).
+# Principle of least privilege: each sensor/device can only publish/subscribe to its own topic.
+
+user carbonwise_backend
+topic readwrite carbonwise/#
+
+user carbonwise_gateway
+topic write carbonwise/sensors/#
+topic read carbonwise/devices/+/command
+
+# Per-device template:
+# user esp32_device_001
+# topic write carbonwise/sensors/esp32_device_001/data
+# topic read carbonwise/devices/esp32_device_001/command

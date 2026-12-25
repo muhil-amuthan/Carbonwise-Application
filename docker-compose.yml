@@ -1,0 +1,128 @@
+# Local & staging Docker Compose stack for CarbonWise.
+# Usage:
+#   1. Copy .env.example -> .env and fill real secrets (NEVER commit .env).
+#   2. docker compose up --build
+#
+# NOTE: No default secrets are embedded. Required env vars fail fast if unset.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-carbonwise}
+      POSTGRES_USER: ${POSTGRES_USER:-carbonwise_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./carbonwise-backend/sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-carbonwise_app} -d ${POSTGRES_DB:-carbonwise}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - carbonwise-net
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    volumes:
+      - ./carbonwise-iot/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    ports:
+      - "127.0.0.1:1883:1883"
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_pub -h 127.0.0.1 -p 1883 -t '$$SYS/health' -m ping -q 0 2>/dev/null || exit 0"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - carbonwise-net
+
+  ai:
+    build:
+      context: ./carbonwise-ai
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: "5000"
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-2}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:8080}
+      MAX_CONTENT_LENGTH_BYTES: ${MAX_CONTENT_LENGTH_BYTES:-1048576}
+    ports:
+      - "127.0.0.1:5000:5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=4).read()"]
+      interval: 20s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    mem_limit: 1g
+    networks:
+      - carbonwise-net
+
+  backend:
+    build:
+      context: ./carbonwise-backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai:
+        condition: service_healthy
+    environment:
+      PORT: "8080"
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-carbonwise}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-carbonwise_app}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      SPRING_JPA_DDL_AUTO: ${SPRING_JPA_DDL_AUTO:-validate}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET (>=32 bytes) in .env}
+      AI_SERVER_URL: http://ai:5000
+      AI_CONNECT_TIMEOUT_MS: ${AI_CONNECT_TIMEOUT_MS:-5000}
+      AI_READ_TIMEOUT_MS: ${AI_READ_TIMEOUT_MS:-20000}
+      IOT_API_KEY: ${IOT_API_KEY:?Set IOT_API_KEY in .env}
+      MQTT_ENABLED: ${MQTT_ENABLED:-false}
+      MQTT_BROKER: ${MQTT_BROKER:-tcp://mosquitto:1883}
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      CORS_ALLOWED_ORIGIN_PATTERNS: ${CORS_ALLOWED_ORIGIN_PATTERNS:-http://localhost:*,http://127.0.0.1:*}
+      PROVIDER_SYNC_ENABLED: ${PROVIDER_SYNC_ENABLED:-false}
+      PROVIDER_ENCRYPTION_KEY: ${PROVIDER_ENCRYPTION_KEY:-}
+      ELECTRICITY_MAPS_ENABLED: ${ELECTRICITY_MAPS_ENABLED:-false}
+      ELECTRICITY_MAPS_API_KEY: ${ELECTRICITY_MAPS_API_KEY:-}
+      WATTTIME_ENABLED: ${WATTTIME_ENABLED:-false}
+      WATTTIME_USERNAME: ${WATTTIME_USERNAME:-}
+      WATTTIME_PASSWORD: ${WATTTIME_PASSWORD:-}
+      INDIA_GRID_ENABLED: ${INDIA_GRID_ENABLED:-false}
+      INDIA_GRID_API_URL: ${INDIA_GRID_API_URL:-}
+      INDIA_GRID_API_KEY: ${INDIA_GRID_API_KEY:-}
+      OPENWEATHERMAP_ENABLED: ${OPENWEATHERMAP_ENABLED:-false}
+      OPENWEATHERMAP_API_KEY: ${OPENWEATHERMAP_API_KEY:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      start_period: 45s
+      retries: 3
+    mem_limit: 1g
+    networks:
+      - carbonwise-net
+
+volumes:
+  postgres_data:
+  mosquitto_data:
+  mosquitto_log:
+
+networks:
+  carbonwise-net:
+    driver: bridge
