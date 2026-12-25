@@ -4,7 +4,8 @@ WORKDIR /app
 COPY pom.xml .
 COPY src ./src
 # Run tests during container build (fail image if tests fail)
-RUN mvn -B clean package
+RUN printf '%s' '<settings><mirrors><mirror><id>google-central</id><mirrorOf>central</mirrorOf><url>https://maven-central.storage-download.googleapis.com/maven2</url></mirror></mirrors></settings>' > /tmp/maven-settings.xml
+RUN mvn -s /tmp/maven-settings.xml -B clean package
 
 # Run stage
 FROM eclipse-temurin:17-jre
