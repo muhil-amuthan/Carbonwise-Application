@@ -35,6 +35,26 @@ mqtt:
   enabled: ${MQTT_ENABLED:false}
   broker: ${MQTT_BROKER:}
 
+providers:
+  sync-enabled: ${PROVIDER_SYNC_ENABLED:false}
+  cache-ttl-seconds: ${PROVIDER_CACHE_TTL_SECONDS:300}
+  stale-after-seconds: ${PROVIDER_STALE_AFTER_SECONDS:3600}
+  encryption-key: ${PROVIDER_ENCRYPTION_KEY:}
+  electricity-maps:
+    enabled: ${ELECTRICITY_MAPS_ENABLED:false}
+    api-key: ${ELECTRICITY_MAPS_API_KEY:}
+  watttime:
+    enabled: ${WATTTIME_ENABLED:false}
+    username: ${WATTTIME_USERNAME:}
+    password: ${WATTTIME_PASSWORD:}
+  india-official-grid:
+    enabled: ${INDIA_GRID_ENABLED:false}
+    base-url: ${INDIA_GRID_API_URL:}
+    api-key: ${INDIA_GRID_API_KEY:}
+  openweathermap:
+    enabled: ${OPENWEATHERMAP_ENABLED:false}
+    api-key: ${OPENWEATHERMAP_API_KEY:}
+
 logging:
   level:
     root: INFO

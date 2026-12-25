@@ -11,6 +11,11 @@ import '../screens/reports/reports_screen.dart';
 import '../screens/notifications/notifications_screen.dart';
 import '../screens/profile/profile_screen.dart';
 import '../screens/admin/admin_screen.dart';
+import '../screens/households/households_screen.dart';
+import '../screens/households/household_form_screen.dart';
+import '../screens/households/household_detail_screen.dart';
+import '../screens/providers/grid_weather_screen.dart';
+import '../models/household_model.dart';
 import '../widgets/main_shell.dart';
 
 class AppRouter {
@@ -72,6 +77,30 @@ class AppRouter {
           GoRoute(
             path: '/admin',
             builder: (context, state) => const AdminScreen(),
+          ),
+          GoRoute(
+            path: '/providers',
+            builder: (context, state) => const GridWeatherScreen(),
+          ),
+          GoRoute(
+            path: '/households',
+            builder: (context, state) => const HouseholdsScreen(),
+          ),
+          GoRoute(
+            path: '/households/new',
+            builder: (context, state) => const HouseholdFormScreen(),
+          ),
+          GoRoute(
+            path: '/households/edit',
+            builder: (context, state) => HouseholdFormScreen(
+              existing: state.extra as Household?,
+            ),
+          ),
+          GoRoute(
+            path: '/households/detail',
+            builder: (context, state) => HouseholdDetailScreen(
+              householdId: (state.extra as String?) ?? '',
+            ),
           ),
         ],
       ),

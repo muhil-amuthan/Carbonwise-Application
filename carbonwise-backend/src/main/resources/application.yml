@@ -66,6 +66,40 @@ ai:
   connect-timeout-ms: ${AI_CONNECT_TIMEOUT_MS:5000}
   read-timeout-ms: ${AI_READ_TIMEOUT_MS:15000}
 
+providers:
+  sync-enabled: ${PROVIDER_SYNC_ENABLED:false}
+  default-region: ${PROVIDER_DEFAULT_REGION:IN_NATIONAL_GRID_PROXY}
+  default-latitude: ${PROVIDER_DEFAULT_LATITUDE:13.0827}
+  default-longitude: ${PROVIDER_DEFAULT_LONGITUDE:80.2707}
+  cache-ttl-seconds: ${PROVIDER_CACHE_TTL_SECONDS:300}
+  stale-after-seconds: ${PROVIDER_STALE_AFTER_SECONDS:3600}
+  max-retries: ${PROVIDER_MAX_RETRIES:2}
+  retry-backoff-ms: ${PROVIDER_RETRY_BACKOFF_MS:400}
+  connect-timeout-ms: ${PROVIDER_CONNECT_TIMEOUT_MS:5000}
+  read-timeout-ms: ${PROVIDER_READ_TIMEOUT_MS:10000}
+  rate-limit-per-minute: ${PROVIDER_RATE_LIMIT_PER_MINUTE:60}
+  encryption-key: ${PROVIDER_ENCRYPTION_KEY:}
+  electricity-maps:
+    enabled: ${ELECTRICITY_MAPS_ENABLED:false}
+    base-url: ${ELECTRICITY_MAPS_BASE_URL:https://api.electricitymap.org}
+    api-key: ${ELECTRICITY_MAPS_API_KEY:}
+    supported-zones: ${ELECTRICITY_MAPS_ZONES:IN-SO,IN-NO,IN-WE,IN-EA,IN-NE,IN}
+  watttime:
+    enabled: ${WATTTIME_ENABLED:false}
+    base-url: ${WATTTIME_BASE_URL:https://api.watttime.org}
+    username: ${WATTTIME_USERNAME:}
+    password: ${WATTTIME_PASSWORD:}
+    supported-regions: ${WATTTIME_REGIONS:CAISO_NORTH,PJM_RO,ERCOT_EAST,IND_IN}
+  india-official-grid:
+    enabled: ${INDIA_GRID_ENABLED:false}
+    base-url: ${INDIA_GRID_API_URL:}
+    api-key: ${INDIA_GRID_API_KEY:}
+    supported-regions: ${INDIA_GRID_REGIONS:IN_NATIONAL_GRID_PROXY,IN-SO,IN-NO,IN-WE,IN-EA,IN-NE}
+  openweathermap:
+    enabled: ${OPENWEATHERMAP_ENABLED:false}
+    base-url: ${OPENWEATHERMAP_BASE_URL:https://api.openweathermap.org}
+    api-key: ${OPENWEATHERMAP_API_KEY:}
+
 logging:
   level:
     com.carbonwise: ${LOG_LEVEL:INFO}

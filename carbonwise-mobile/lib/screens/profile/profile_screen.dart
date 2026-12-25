@@ -101,6 +101,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
             _buildNotificationPrefsCard(),
             const SizedBox(height: 16),
             _buildSecurityAndAuditCard(auth),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.primaryGreen,
+                  side: const BorderSide(color: AppTheme.primaryGreen),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.home_outlined, size: 18),
+                label: const Text('MANAGE HOUSEHOLDS & ELECTRICITY',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                onPressed: () => context.push('/households'),
+              ),
+            ),
             const SizedBox(height: 24),
             _buildActionButtons(auth),
             const SizedBox(height: 32),

@@ -678,6 +678,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildQuickActionsSection() {
     final actions = [
       {
+        'title': 'Households & Carbon Calculator',
+        'desc': 'Manage households, pin home locations to resolve grid regions, log daily/monthly kWh readings, and view calculated emissions.',
+        'btn': 'Open Households',
+        'route': '/households',
+        'icon': Icons.home_outlined,
+        'color': AppTheme.primaryGreen,
+      },
+      {
+        'title': 'Grid, Weather & Renewables',
+        'desc': 'Inspect real-world provider feeds (Electricity Maps, WattTime, Official Indian Grid, OpenWeatherMap) and provider health status.',
+        'btn': 'View Live Feeds',
+        'route': '/providers',
+        'icon': Icons.public,
+        'color': AppTheme.primaryCyan,
+      },
+      {
         'title': 'Shift EV Fleet Charging (Sample Action)',
         'desc': 'Illustrative scenario: shift flexible charging toward lower-carbon forecast windows shown on the Prediction tab.',
         'btn': 'Schedule Shift',

@@ -53,6 +53,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/gis/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/prediction/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/consumer/carbon/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/carbon/regions").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/grid/**", "/api/weather/**", "/api/renewable/**", "/api/providers/status").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("SYSTEM_ADMIN")
                 .anyRequest().authenticated()
             )

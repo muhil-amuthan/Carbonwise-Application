@@ -17,4 +17,8 @@ public class CarbonIntensity {
     private String region;
     @Column(nullable = false) private LocalDateTime timestamp;
     private String status;
+    @Column(name = "source_provider", length = 64) private String sourceProvider;
+    @Column(length = 20) private String classification;
+    @Column(name = "is_live") private Boolean isLive;
+    @Column(name = "fetched_at") private LocalDateTime fetchedAt;
 }

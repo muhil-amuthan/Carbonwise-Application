@@ -53,9 +53,11 @@
     if (appMode === "INDUSTRIAL") {
       return [
         ["dashboard", "fa-gauge", "Dashboard"],
+        ["households", "fa-house", "Households"],
         ["intelligence", "fa-brain", "Carbon Intelligence"],
         ["predictions", "fa-wand-magic-sparkles", "Predictions"],
         ["grid", "fa-bolt", "Grid Intelligence"],
+        ["providers", "fa-tower-broadcast", "Data Providers"],
         ["appliances", "fa-microchip", "Devices"],
         ["maps", "fa-map", "Carbon GIS"],
         ["optimize", "fa-robot", "AI Optimization"],
@@ -68,6 +70,8 @@
     }
     return [
       ["dashboard", "fa-gauge", "Overview"],
+      ["households", "fa-house", "Households"],
+      ["providers", "fa-tower-broadcast", "Live Data"],
       ["predictions", "fa-wand-magic-sparkles", "Predict"],
       ["appliances", "fa-plug", "Devices"],
       ["maps", "fa-map", "Maps"],
@@ -119,6 +123,8 @@
     if (name === "profile") renderProfilePage();
     if (name === "predictions") renderPredictionsFast();
     if (name === "maps") initMapsSafe();
+    if (name === "households" && typeof window.renderHouseholdsView === "function") window.renderHouseholdsView();
+    if (name === "providers" && typeof window.renderProvidersView === "function") window.renderProvidersView();
   };
 
   function enhanceDashboard() {

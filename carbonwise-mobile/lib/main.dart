@@ -12,6 +12,8 @@ import 'repositories/sensor_repository.dart';
 import 'repositories/report_repository.dart';
 import 'repositories/notification_repository.dart';
 import 'repositories/map_repository.dart';
+import 'repositories/household_repository.dart';
+import 'repositories/provider_repository.dart';
 import 'providers/auth_provider.dart';
 import 'providers/carbon_provider.dart';
 import 'providers/device_provider.dart';
@@ -20,6 +22,8 @@ import 'providers/sensor_provider.dart';
 import 'providers/report_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/map_provider.dart';
+import 'providers/household_provider.dart';
+import 'providers/external_data_provider.dart';
 import 'routes/app_router.dart';
 
 void main() async {
@@ -74,6 +78,8 @@ class _CarbonWiseAppState extends State<CarbonWiseApp> {
         Provider<ReportRepository>(create: (_) => ReportRepository(_apiService)),
         Provider<NotificationRepository>(create: (_) => NotificationRepository(_apiService)),
         Provider<MapRepository>(create: (_) => MapRepository(_apiService)),
+        Provider<HouseholdRepository>(create: (_) => HouseholdRepository(_apiService)),
+        Provider<ProviderRepository>(create: (_) => ProviderRepository(_apiService)),
 
         // Providers
         ChangeNotifierProvider(create: (ctx) => AuthProvider(ctx.read<AuthRepository>())),
@@ -84,6 +90,8 @@ class _CarbonWiseAppState extends State<CarbonWiseApp> {
         ChangeNotifierProvider(create: (ctx) => ReportProvider(ctx.read<ReportRepository>())),
         ChangeNotifierProvider(create: (ctx) => NotificationProvider(ctx.read<NotificationRepository>())),
         ChangeNotifierProvider(create: (ctx) => MapProvider(ctx.read<MapRepository>())),
+        ChangeNotifierProvider(create: (ctx) => HouseholdProvider(ctx.read<HouseholdRepository>())),
+        ChangeNotifierProvider(create: (ctx) => ExternalDataProvider(ctx.read<ProviderRepository>())),
       ],
       child: MaterialApp.router(
         title: 'CarbonWise',
