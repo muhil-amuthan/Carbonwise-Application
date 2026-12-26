@@ -165,29 +165,53 @@ function establishSession(data, email) {
     enterApp();
 }
 
-let firebaseSetup;
+// Firebase web identifiers are public client configuration, not service credentials.
+const FIREBASE_WEB_CONFIG = Object.freeze({"apiKey":"AIzaSyCc5iDeto7n3g-3awb1S4gx_sKlpMZFiew","authDomain":"carbonwise-d97d4.firebaseapp.com","projectId":"carbonwise-d97d4","appId":"1:240515529205:web:932d49bbb21a64bb3ec8bc"});
+let firebaseSetup, firebaseReady;
 async function getGoogleAuth() {
     if (!firebaseSetup) firebaseSetup = (async () => {
-        const [res, app, auth] = await Promise.all([
-            fetch(API_BASE + "/auth/firebase/config"),
+        const [app, auth] = await Promise.all([
             import("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js"),
             import("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js")
         ]);
-        if (!res.ok) throw new Error("Google sign-in unavailable");
-        const config = await res.json();
-        const instance = app.initializeApp(config);
+        const instance = app.getApps().length ? app.getApp() : app.initializeApp(FIREBASE_WEB_CONFIG);
         const authentication = auth.getAuth(instance);
         await auth.setPersistence(authentication, auth.inMemoryPersistence);
-        return {auth, authentication};
-    })().catch(e=>{firebaseSetup=null; throw e;});
+        firebaseReady = {auth, authentication};
+        return firebaseReady;
+    })().catch(e=>{firebaseSetup=null; firebaseReady=null; throw e;});
     return firebaseSetup;
+}
+
+function prepareGoogleSignIn() {
+    const button = document.getElementById("google-signin");
+    if (!button || firebaseReady) return;
+    button.disabled = true;
+    getGoogleAuth().catch(e=>console.warn("Google sign-in initialization:", e?.code || e?.name || "unavailable"))
+        .finally(()=>{button.disabled=false;});
+}
+
+function googleErrorMessage(code) {
+    switch (code) {
+        case "auth/popup-blocked": return "Your browser blocked the Google sign-in popup. Allow popups for CarbonWise and try again.";
+        case "auth/popup-closed-by-user": case "auth/cancelled-popup-request": return "Google sign-in was cancelled. Try again when ready.";
+        case "auth/unauthorized-domain": return "Google sign-in is not configured for this website address. Open the official CarbonWise website.";
+        case "auth/network-request-failed": return "Google sign-in could not connect. Check your network and try again.";
+        case "auth/operation-not-allowed": return "Google sign-in is currently disabled for this project.";
+        default: return "Google sign-in could not be completed. Try again or use email/password.";
+    }
 }
 
 async function googleSignIn() {
     const button=document.getElementById("google-signin");
     button.disabled=true;
     try {
-        const {auth,authentication}=await getGoogleAuth();
+        if (!firebaseReady) {
+            await getGoogleAuth();
+            showToast("Google sign-in is ready. Click Continue with Google again.", "info");
+            return;
+        }
+        const {auth,authentication}=firebaseReady;
         const provider=new auth.GoogleAuthProvider();
         provider.setCustomParameters({prompt:"select_account"});
         const credential=await auth.signInWithPopup(authentication,provider);
@@ -207,7 +231,10 @@ async function googleSignIn() {
             establishSession(await response.json(),credential.user.email||"");
         } else throw new Error("Google sign-in unavailable");
         await auth.signOut(authentication);
-    } catch(e) {showToast("Google sign-in could not be completed. Try again or use email/password.","error");}
+    } catch(e) {
+        console.warn("Google sign-in failed:", e?.code || e?.name || "unavailable");
+        showToast(googleErrorMessage(e?.code),"error");
+    }
     finally {button.disabled=false;}
 }
 
@@ -1058,6 +1085,12 @@ function closeModal(id) {
 
 // ==================== APP BOOTSTRAP ====================
 document.addEventListener("DOMContentLoaded", () => {
+    // Initialize Google before the click, preserving browser popup activation.
+    if (!localStorage.getItem("carbonwise_user")) {
+        prepareGoogleSignIn();
+        // One startup request wakes the free Render backend while users enter credentials.
+        fetch(API_BASE + "/auth/firebase/config").catch(()=>{});
+    }
     // Check saved session or pre-login
     const saved = localStorage.getItem("carbonwise_user");
     if (saved) {
