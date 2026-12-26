@@ -3,6 +3,7 @@ const API_BASE = "https://carbonwise-application.onrender.com/api";
 
 // App State
 let currentUser = null;
+let pendingGoogleToken = null;
 let currentView = "dashboard";
 let userLeafletMap = null;
 let managerLeafletMap = null;
@@ -82,11 +83,21 @@ function showToast(message, type = "success") {
 
 // ==================== AUTHENTICATION ====================
 function showLogin() {
+    pendingGoogleToken = null;
+    document.getElementById("reg-password-group").classList.remove("hidden");
+    document.getElementById("reg-email").readOnly = false;
     document.getElementById("login-form").classList.remove("hidden");
     document.getElementById("register-form").classList.add("hidden");
 }
 
+function updateRegistrationFields() {
+    const role = document.getElementById("reg-role").value;
+    document.getElementById("reg-consumer").classList.toggle("hidden", role !== "CONSUMER");
+    document.getElementById("reg-industry").classList.toggle("hidden", role !== "INDUSTRIAL");
+}
+
 function showRegister() {
+    updateRegistrationFields();
     document.getElementById("login-form").classList.add("hidden");
     document.getElementById("register-form").classList.remove("hidden");
 }
@@ -135,18 +146,69 @@ async function login() {
         if (typeof data.token !== "string" || !data.token || !data.userId || !data.role) {
             showToast("Unexpected authentication response. Please try again.", "error"); return;
         }
-        currentUser = { id: data.userId, email, name: data.user?.name || email.split("@")[0],
-                        role: data.role, token: data.token, demo: false };
-        localStorage.setItem("carbonwise_user", JSON.stringify(currentUser));
-        localStorage.removeItem("cw_mode");
-        showToast(`Welcome back, ${currentUser.name}!`, "success");
-        enterApp();
+        establishSession(data, email);
     } catch (_) {
         showToast("Unable to connect to CarbonWise. Please try again later or use the demo.", "error");
     } finally {
         btn.innerHTML = `<span>Sign In</span> <i class="fas fa-arrow-right"></i>`;
         btn.disabled = false;
     }
+}
+
+function establishSession(data, email) {
+    if (!data?.token || !data.userId || !data.role) throw new Error("Invalid session");
+    currentUser = {id:data.userId, email:data.user?.email || email, name:data.user?.name || email.split("@")[0],
+        role:data.role, token:data.token, demo:false};
+    localStorage.setItem("carbonwise_user", JSON.stringify(currentUser));
+    localStorage.removeItem("cw_mode");
+    showToast("Welcome, " + currentUser.name + "!", "success");
+    enterApp();
+}
+
+let firebaseSetup;
+async function getGoogleAuth() {
+    if (!firebaseSetup) firebaseSetup = (async () => {
+        const [res, app, auth] = await Promise.all([
+            fetch(API_BASE + "/auth/firebase/config"),
+            import("https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js"),
+            import("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js")
+        ]);
+        if (!res.ok) throw new Error("Google sign-in unavailable");
+        const config = await res.json();
+        const instance = app.initializeApp(config);
+        const authentication = auth.getAuth(instance);
+        await auth.setPersistence(authentication, auth.inMemoryPersistence);
+        return {auth, authentication};
+    })().catch(e=>{firebaseSetup=null; throw e;});
+    return firebaseSetup;
+}
+
+async function googleSignIn() {
+    const button=document.getElementById("google-signin");
+    button.disabled=true;
+    try {
+        const {auth,authentication}=await getGoogleAuth();
+        const provider=new auth.GoogleAuthProvider();
+        provider.setCustomParameters({prompt:"select_account"});
+        const credential=await auth.signInWithPopup(authentication,provider);
+        const idToken=await credential.user.getIdToken();
+        const response=await fetch(API_BASE+"/auth/firebase/login",{
+            method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({idToken})
+        });
+        if(response.status===404) {
+            pendingGoogleToken=idToken;
+            document.getElementById("reg-name").value=credential.user.displayName||"";
+            document.getElementById("reg-email").value=credential.user.email||"";
+            document.getElementById("reg-email").readOnly=true;
+            document.getElementById("reg-password-group").classList.add("hidden");
+            showRegister();
+            showToast("Google sign-in complete. Choose an account type and enter your details.","info");
+        } else if(response.ok) {
+            establishSession(await response.json(),credential.user.email||"");
+        } else throw new Error("Google sign-in unavailable");
+        await auth.signOut(authentication);
+    } catch(e) {showToast("Google sign-in could not be completed. Try again or use email/password.","error");}
+    finally {button.disabled=false;}
 }
 
 function loginAsDemo(role) {
@@ -177,14 +239,27 @@ async function register() {
     const name = document.getElementById("reg-name").value.trim();
     const email = document.getElementById("reg-email").value.trim();
     const password = document.getElementById("reg-password").value;
-    if (!name || !email || !password) { showToast("Please fill all required fields", "warning"); return; }
+    const value = id => document.getElementById(id).value.trim();
+    const role = value("reg-role"), city = value("reg-city"), phone = value("reg-phone");
+    const details = role === "CONSUMER" ? {
+        address: value("reg-address"), meterNumber: value("reg-meter"),
+        householdSize: Number(value("reg-household-size"))
+    } : role === "INDUSTRIAL" ? {
+        companyName: value("reg-company"), industryType: value("reg-sector"),
+        facilityAddress: value("reg-facility")
+    } : {};
+    if (!name || !email || (!pendingGoogleToken && password.length < 8) || !city ||
+        (role === "CONSUMER" && (!details.address || !Number.isInteger(details.householdSize) || details.householdSize < 1 || details.householdSize > 100)) ||
+        (role === "INDUSTRIAL" && (!details.companyName || !details.industryType || !details.facilityAddress))) {
+        showToast("Complete the required account details and choose a password with at least 8 characters.", "warning"); return;
+    }
     const btn = document.getElementById("btn-register");
     btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Creating...`;
     btn.disabled = true;
     try {
         const res = await fetch(`${API_BASE}/auth/register`, {
             method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, email, password, role: "CONSUMER" })
+            body: JSON.stringify({ name, email, ...(pendingGoogleToken ? {firebaseIdToken:pendingGoogleToken} : {password}), role, city, phone, ...details })
         });
         if (!res.ok) {
             const data = await res.json().catch(() => ({}));
@@ -195,8 +270,15 @@ async function register() {
         }
         const data = await res.json();
         if (!data.userId || !data.token) { showToast("Unexpected registration response.", "error"); return; }
-        showToast("Account created successfully! Please sign in.", "success");
-        showLogin();
+        if (pendingGoogleToken) {
+            pendingGoogleToken = null;
+            document.getElementById("reg-password-group").classList.remove("hidden");
+            document.getElementById("reg-email").readOnly = false;
+            establishSession(data, email);
+        } else {
+            showToast("Account created successfully! Please sign in.", "success");
+            showLogin();
+        }
     } catch (_) {
         showToast("Unable to connect to CarbonWise. Please try again later.", "error");
     } finally {
@@ -221,7 +303,7 @@ function enterApp() {
 
     // Update Header Pill
     document.getElementById("nav-user-name").innerText = currentUser.name;
-    document.getElementById("nav-user-role").innerText = currentUser.role === "CITY_ADMIN" ? "Area Manager" : currentUser.role === "INDUSTRIAL" ? "Industrial" : "Consumer";
+    document.getElementById("nav-user-role").innerText = currentUser.role === "CITY_ADMIN" ? "Area Manager" : currentUser.role === "INDUSTRIAL" ? "Industrial" : currentUser.role === "USER" ? "Individual" : "Consumer";
     document.getElementById("greeting-name").innerText = currentUser.name.split(" ")[0];
 
     buildNavTabs();

@@ -5,6 +5,10 @@ import com.carbonwise.entity.User;
 import com.carbonwise.exception.ResourceNotFoundException;
 import com.carbonwise.mapper.UserMapper;
 import com.carbonwise.repository.UserRepository;
+import com.carbonwise.repository.ConsumerProfileRepository;
+import com.carbonwise.repository.IndustryProfileRepository;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import com.carbonwise.security.SecurityUtils;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +23,8 @@ public class UserProfileController {
 
     private final UserRepository userRepository;
     private final UserMapper userMapper;
+    private final ConsumerProfileRepository consumers;
+    private final IndustryProfileRepository industries;
 
     @Data
     public static class ProfileUpdateRequest {
@@ -33,6 +39,18 @@ public class UserProfileController {
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         return ResponseEntity.ok(userMapper.toDTO(user));
+    }
+
+    @GetMapping("/account-details")
+    public ResponseEntity<Map<String, Object>> getAccountDetails(Authentication authentication) {
+        String userId = SecurityUtils.requireAuthenticatedUserId(authentication);
+        User user = userRepository.findById(userId)
+            .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("user", userMapper.toDTO(user));
+        if ("CONSUMER".equals(user.getRole())) consumers.findById(userId).ifPresent(profile -> result.put("consumer", profile));
+        if ("INDUSTRIAL".equals(user.getRole())) industries.findById(userId).ifPresent(profile -> result.put("industry", profile));
+        return ResponseEntity.ok(result);
     }
 
     /**

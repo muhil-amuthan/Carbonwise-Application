@@ -29,12 +29,14 @@ class AuthService {
     required String email,
     required String password,
     required String role,
+    required Map<String, dynamic> details,
   }) async {
     final response = await _apiService.post('/api/auth/register', data: {
       'name': name.trim(),
       'email': email.trim().toLowerCase(),
       'password': password,
       'role': role,
+      ...details,
     });
 
     return Map<String, dynamic>.from(response.data as Map);

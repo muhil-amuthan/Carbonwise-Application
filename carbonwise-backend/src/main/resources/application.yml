@@ -105,3 +105,10 @@ logging:
     com.carbonwise: ${LOG_LEVEL:INFO}
     org.springframework.security: INFO
     org.hibernate.SQL: WARN
+
+# Firebase client credentials never persisted in CarbonWise.
+firebase:
+  api-key: ${FIREBASE_WEB_API_KEY:}
+  required: ${FIREBASE_AUTH_REQUIRED:false}
+  project-id: ${FIREBASE_PROJECT_ID:}
+  app-id: ${FIREBASE_APP_ID:}

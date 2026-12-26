@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS users (
     name VARCHAR(100) NOT NULL,
     email VARCHAR(100) NOT NULL UNIQUE,
     password VARCHAR(255) NOT NULL,
-    role VARCHAR(20) NOT NULL CHECK (role IN ('CONSUMER', 'CITY_ADMIN', 'SYSTEM_ADMIN')),
+    firebase_uid VARCHAR(128) UNIQUE,
+    role VARCHAR(20) NOT NULL CHECK (role IN ('USER', 'CONSUMER', 'INDUSTRIAL', 'CITY_ADMIN', 'SYSTEM_ADMIN')),
     phone VARCHAR(20),
     city VARCHAR(50),
     profile_image VARCHAR(255),
@@ -312,3 +313,16 @@ CREATE INDEX IF NOT EXISTS idx_electricity_user ON electricity_consumptions(user
 CREATE INDEX IF NOT EXISTS idx_weather_region_time ON weather_observations(region, observed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_renewable_region_time ON renewable_snapshots(region, observed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_provider_audit_key_time ON provider_audit_logs(provider_key, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS consumer_profiles (
+  user_id VARCHAR(36) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  address VARCHAR(255) NOT NULL,
+  meter_number VARCHAR(64),
+  household_size INTEGER NOT NULL CHECK (household_size BETWEEN 1 AND 100)
+);
+CREATE TABLE IF NOT EXISTS industry_profiles (
+  user_id VARCHAR(36) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  company_name VARCHAR(120) NOT NULL,
+  industry_type VARCHAR(100) NOT NULL,
+  facility_address VARCHAR(255) NOT NULL
+);

@@ -16,7 +16,7 @@ services:
     runtime: docker
     rootDir: carbonwise-ai
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     healthCheckPath: /health
     envVars:
       - key: PORT
@@ -37,7 +37,7 @@ services:
     runtime: docker
     rootDir: carbonwise-backend
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     healthCheckPath: /health
     envVars:
       - key: PORT
@@ -58,6 +58,14 @@ services:
         value: validate
       - key: JWT_SECRET
         generateValue: true
+      - key: FIREBASE_AUTH_REQUIRED
+        value: "true"
+      - key: FIREBASE_WEB_API_KEY
+        sync: false
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_APP_ID
+        sync: false
       - key: AI_SERVER_URL
         sync: false
       - key: AI_CONNECT_TIMEOUT_MS
@@ -69,7 +77,7 @@ services:
       - key: MQTT_ENABLED
         value: "false"
       - key: CORS_ALLOWED_ORIGIN_PATTERNS
-        value: https://carbonwise-application.onrender.com,https://carbonwise.in,https://*.carbonwise.in
+        value: https://carbonwise-application.onrender.com,https://carbonwise-application.vercel.app,https://carbonwise.in,https://*.carbonwise.in
       # External Real-World Data Providers (set secrets manually in Render dashboard)
       - key: PROVIDER_SYNC_ENABLED
         value: "false"

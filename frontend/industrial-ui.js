@@ -43,7 +43,7 @@
 
   const origEnter = window.enterApp;
   window.enterApp = function () {
-    appMode = currentUser?.role === "INDUSTRIAL" ? "INDUSTRIAL" : (localStorage.getItem("cw_mode") || "CONSUMER");
+    appMode = currentUser?.role === "INDUSTRIAL" ? "INDUSTRIAL" : "CONSUMER";
     origEnter();
     buildSidebar();
     enhanceDashboard();
@@ -86,7 +86,7 @@
     if (!side) return;
     const items = navItems();
     side.innerHTML = `
-      <div class="mode-switch">
+      <div class="mode-switch" ${currentUser?.demo ? "" : "hidden"}>
         <button class="${appMode === "INDUSTRIAL" ? "active" : ""}" onclick="cwSetMode('INDUSTRIAL')">Industrial</button>
         <button class="${appMode === "CONSUMER" ? "active" : ""}" onclick="cwSetMode('CONSUMER')">Consumer</button>
       </div>
@@ -100,6 +100,7 @@
   }
 
   window.cwSetMode = function (m) {
+    if (!currentUser?.demo) { showToast("Your account type is fixed.", "info"); return; }
     appMode = m;
     if (currentUser?.demo) currentUser.role = m === "INDUSTRIAL" ? "INDUSTRIAL" : "CONSUMER";
     localStorage.setItem("cw_mode", m);
@@ -331,10 +332,33 @@
     });
   }
 
-  function renderProfilePage() {
+  async function renderProfilePage() {
+    if (currentUser && !currentUser.demo) {
+      const root = document.getElementById("view-profile");
+      const userId = currentUser.id;
+      const escapeAttr = value => String(value ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      root.innerHTML = '<div class="card">Loading account profile…</div>';
+      try {
+        const res = await fetch(API_BASE + "/user/account-details", { headers: { Authorization: "Bearer " + currentUser.token } });
+        if (!res.ok) throw new Error("Profile unavailable");
+        const data = await res.json();
+        if (currentUser?.id !== userId) return;
+        const u = data.user, c = data.consumer, i = data.industry;
+        root.innerHTML = `<div class="view-header"><div><h1>Profile</h1><p class="subtitle">Saved account details</p></div></div>
+          <div class="card"><div class="profile-form">
+            ${[["Full name", u.name], ["Email", u.email], ["Account type", u.role], ["City", u.city], ["Phone", u.phone],
+              ...(c ? [["Household address", c.address], ["Household size", c.householdSize], ["Meter number", c.meterNumber]] : []),
+              ...(i ? [["Company", i.companyName], ["Industry type", i.industryType], ["Facility address", i.facilityAddress]] : [])
+            ].map(([label, value]) => `<div class="form-group"><label>${label}</label><input readonly value="${escapeAttr(value)}"></div>`).join("")}
+          </div></div>`;
+      } catch (_) {
+        if (currentUser?.id === userId) root.innerHTML = '<div class="card">Unable to load your saved profile. Please try again.</div>';
+      }
+      return;
+    }
     const u = currentUser || {};
     const escapeAttr = value => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const saved = JSON.parse(localStorage.getItem("cw_profile") || "{}");
+    const saved = JSON.parse(localStorage.getItem("cw_demo_profile_" + (currentUser?.id || "guest")) || "{}");
     document.getElementById("view-profile").innerHTML = `
       <div class="view-header"><div><h1>Profile</h1><p class="subtitle">Local demo/profile preferences (not synced to your account)</p></div>
       <div class="header-actions"><button class="btn-secondary" onclick="cwCancelProfile()">Cancel</button>
@@ -367,7 +391,8 @@
       tgt: document.getElementById("p-tgt").value,
       bud: document.getElementById("p-bud").value
     };
-    localStorage.setItem("cw_profile", JSON.stringify(profile));
+    if (!currentUser?.demo) return;
+    localStorage.setItem("cw_demo_profile_" + currentUser.id, JSON.stringify(profile));
     if (currentUser) {
       currentUser.name = profile.name;
       currentUser.email = profile.email;

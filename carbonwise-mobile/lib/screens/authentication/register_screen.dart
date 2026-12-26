@@ -18,6 +18,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
   late final TextEditingController _passwordController;
   late final TextEditingController _confirmPasswordController;
   final _formKey = GlobalKey<FormState>();
+  final _city = TextEditingController();
+  final _phone = TextEditingController();
+  final _address = TextEditingController();
+  final _meter = TextEditingController();
+  final _size = TextEditingController();
+  final _company = TextEditingController();
+  final _sector = TextEditingController();
+  final _facility = TextEditingController();
   String _selectedRole = AppConstants.roleConsumer;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
@@ -37,6 +45,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    for (final c in [_city, _phone, _address, _meter, _size, _company, _sector, _facility]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -67,6 +78,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _emailController.text.trim(),
       _passwordController.text,
       _selectedRole,
+      details: {
+        'city': _city.text.trim(), 'phone': _phone.text.trim(),
+        if (_selectedRole == AppConstants.roleConsumer) ...{
+          'address': _address.text.trim(), 'meterNumber': _meter.text.trim(),
+          'householdSize': int.tryParse(_size.text.trim()),
+        },
+        if (_selectedRole == 'INDUSTRIAL') ...{
+          'companyName': _company.text.trim(), 'industryType': _sector.text.trim(),
+          'facilityAddress': _facility.text.trim(),
+        },
+      },
     );
 
     if (!mounted) return;
@@ -79,6 +101,26 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final errorMsg = authProvider.error ?? 'Registration failed. Please try again.';
       _showSnackBar(errorMsg, isError: true);
     }
+  }
+
+  Widget _detailField(TextEditingController controller, String label, {bool required = true, bool number = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: TextFormField(
+        controller: controller,
+        keyboardType: number ? TextInputType.number : TextInputType.text,
+        style: const TextStyle(color: Colors.white),
+        decoration: InputDecoration(labelText: label),
+        validator: (value) {
+          if (required && (value == null || value.trim().isEmpty)) return 'Required';
+          if (number) {
+            final n = int.tryParse(value ?? '');
+            if (n == null || n < 1 || n > 100) return 'Enter 1–100';
+          }
+          return null;
+        },
+      ),
+    );
   }
 
   @override
@@ -152,7 +194,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // Role is fixed to CONSUMER for self-registration (admin roles require provisioning)
+                // Administrative roles always require provisioning.
                 DropdownButtonFormField<String>(
                   value: _selectedRole,
                   dropdownColor: AppTheme.cardDark,
@@ -164,8 +206,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   items: const [
                     DropdownMenuItem(
                       value: AppConstants.roleConsumer,
-                      child: Text('Consumer', style: TextStyle(color: Colors.white)),
+                      child: Text('Household Consumer', style: TextStyle(color: Colors.white)),
                     ),
+                    DropdownMenuItem(value: 'USER', child: Text('Individual User')),
+                    DropdownMenuItem(value: 'INDUSTRIAL', child: Text('Industry')),
                   ],
                   onChanged: (v) {
                     if (v != null) {
@@ -175,6 +219,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 16),
 
+                _detailField(_city, 'City'),
+                _detailField(_phone, 'Phone (optional)', required: false),
+                if (_selectedRole == AppConstants.roleConsumer) ...[
+                  _detailField(_address, 'Household address'),
+                  _detailField(_size, 'Household size', number: true),
+                  _detailField(_meter, 'Meter number (optional)', required: false),
+                ],
+                if (_selectedRole == 'INDUSTRIAL') ...[
+                  _detailField(_company, 'Company name'),
+                  _detailField(_sector, 'Industry type'),
+                  _detailField(_facility, 'Facility address'),
+                ],
                 // Password Input
                 TextFormField(
                   controller: _passwordController,
