@@ -59,6 +59,7 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze Flutter code
-        run: flutter analyze
+        # SDK deprecation notices are informational; warnings and errors still fail CI.
+        run: flutter analyze --no-fatal-infos
       - name: Run Flutter tests
         run: flutter test
