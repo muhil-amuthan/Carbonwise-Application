@@ -29,3 +29,18 @@ test('registration rejects missing industry details before sending',async()=>{
   await vm.runInContext('register()',h.context);
   assert.equal(h.sent(),undefined);
 });
+
+test('Google sign-in reports popup blockers and unauthorized domains explicitly',()=>{
+  const h=harness('USER');
+  assert.match(vm.runInContext('googleErrorMessage("auth/popup-blocked")',h.context),/blocked.*popup/i);
+  assert.match(vm.runInContext('googleErrorMessage("auth/unauthorized-domain")',h.context),/not configured/i);
+});
+test('preinitialized Google sign-in starts its popup synchronously on click',async()=>{
+  const h=harness('USER');
+  vm.runInContext(`let popupStarted=false;
+    firebaseReady={authentication:{},auth:{GoogleAuthProvider:class {setCustomParameters(){}},signInWithPopup(){popupStarted=true;return Promise.reject({code:'auth/popup-blocked'});}}};`,h.context);
+  const operation=vm.runInContext('googleSignIn()',h.context);
+  assert.equal(vm.runInContext('popupStarted',h.context),true);
+  await operation;
+  assert.equal(h.get('google-signin').disabled,false);
+});
