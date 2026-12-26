@@ -64,14 +64,14 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// Real user registration via Spring Boot API + Neon PostgreSQL
-  Future<bool> register(String name, String email, String password, String role) async {
+  Future<bool> register(String name, String email, String password, String role, {required Map<String, dynamic> details}) async {
     _isLoading = true;
     _error = null;
     _isGuestMode = false;
     notifyListeners();
 
     try {
-      await _authRepository.register(name.trim(), email.trim(), password, role);
+      await _authRepository.register(name.trim(), email.trim(), password, role, details: details);
       _isLoading = false;
       _error = null;
       notifyListeners();

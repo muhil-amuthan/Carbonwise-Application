@@ -20,6 +20,19 @@ public class AuthDTO {
         private String email;
         private String password;
         private String role;
+        private String phone;
+        private String city;
+        private String address;
+        private String meterNumber;
+        private Integer householdSize;
+        private String companyName;
+        private String industryType;
+        private String facilityAddress;
+        private String firebaseIdToken;
+
+        public RegisterRequest(String name, String email, String password, String role) {
+            this.name = name; this.email = email; this.password = password; this.role = role;
+        }
     }
 
     @Data

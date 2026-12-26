@@ -29,6 +29,9 @@ public class User {
     @Column(nullable = false)
     private String password;
 
+    @Column(unique = true, length = 128)
+    private String firebaseUid;
+
     @Column(nullable = false)
     private String role;
 
@@ -62,4 +65,4 @@ public class User {
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
     }
-}
+}

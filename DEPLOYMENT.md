@@ -94,3 +94,31 @@ The static dashboard lives under `frontend/` (`index.html`, `app.js`, `styles.cs
 - Use **TLS port 8883** with `allow_anonymous false` and per-device credentials.
 - Supply ESP32 WiFi/MQTT credentials via gitignored `secrets.h`.
 - Run `carbonwise-iot/gateway/mqtt_gateway.py` with `MQTT_*`, `BACKEND_API_URL`, and `IOT_API_KEY` environment variables.
+
+
+## Firebase Authentication and account types
+
+Use the existing Firebase project on the **Spark** plan. Email/password and Google
+sign-in are supported in the web application; Android uses the shared
+email/password API. Set the following in Render's backend environment (not Git):
+
+- `FIREBASE_WEB_API_KEY`: Firebase client API key from the registered web application.
+- `FIREBASE_PROJECT_ID`: Firebase project ID.
+- `FIREBASE_APP_ID`: Firebase web app identifier.
+- `FIREBASE_AUTH_REQUIRED=true`: production refuses local password authentication if Firebase is missing.
+
+The production Vercel domain must be authorized in Firebase Authentication settings
+and permitted by backend CORS. Do not enable paid phone/SMS or Apple developer
+services on a no-cost deployment. Existing non-Firebase accounts are not silently
+linked; migrate them explicitly after verifying identity. Apply
+`carbonwise-backend/sql/migrations/V5__firebase_account_profiles.sql` where the
+canonical baseline SQL has already been deployed. Consumers and industries have
+dedicated profile tables keyed by the application's account ID; individual users
+only have the common user record. No self-registered account is an administrator.
+A Firebase-authenticated account gets an application session only after the
+server verifies Firebase's response. Google web sign-in requires a browser
+popup and onboarding details for a new account.
+
+The Render free database is temporary; check the expiry date and plan a backup
+before expiry. Free web services may sleep and cold-start. Do not switch to paid
+services without explicit user approval.

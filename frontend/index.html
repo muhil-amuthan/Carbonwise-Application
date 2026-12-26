@@ -77,7 +77,8 @@
                         <span>Sign In</span> <i class="fas fa-arrow-right"></i>
                     </button>
 
-                    <div class="auth-divider"><span>OR ONE-TAP DEMO ACCESS</span></div>
+                    <button class="btn-secondary btn-block google-signin" id="google-signin" onclick="googleSignIn()"><i class="fab fa-google"></i> Continue with Google</button>
+                    <div class="auth-divider"><span>EXPLORE A DEMO</span></div>
 
                     <div class="demo-buttons-grid">
                         <button type="button" class="btn-demo consumer" onclick="loginAsDemo('CONSUMER')">
@@ -116,7 +117,7 @@
                         <label for="reg-email"><i class="fas fa-envelope"></i> Email Address</label>
                         <input type="email" id="reg-email" placeholder="name@domain.com" required>
                     </div>
-                    <div class="form-group">
+                    <div class="form-group" id="reg-password-group">
                         <label for="reg-password"><i class="fas fa-lock"></i> Password</label>
                         <div class="password-input-wrapper">
                             <input type="password" id="reg-password" placeholder="Create a strong password" required>
@@ -124,6 +125,27 @@
                                 <i class="fas fa-eye"></i>
                             </button>
                         </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="reg-role">Account type</label>
+                        <select id="reg-role" onchange="updateRegistrationFields()">
+                            <option value="USER">Individual user</option>
+                            <option value="CONSUMER" selected>Household consumer</option>
+                            <option value="INDUSTRIAL">Industry</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label for="reg-city">City</label><input id="reg-city" maxlength="50" required></div>
+                    <div class="form-group"><label for="reg-phone">Phone (optional)</label><input id="reg-phone" type="tel" maxlength="20"></div>
+                    <div id="reg-consumer">
+                        <div class="form-group"><label for="reg-address">Household address</label><input id="reg-address" maxlength="255"></div>
+                        <div class="form-group"><label for="reg-household-size">Household size</label><input id="reg-household-size" type="number" min="1" max="100"></div>
+                        <div class="form-group"><label for="reg-meter">Meter number (optional)</label><input id="reg-meter" maxlength="64"></div>
+                    </div>
+                    <div id="reg-industry" class="hidden">
+                        <div class="form-group"><label for="reg-company">Company name</label><input id="reg-company" maxlength="120"></div>
+                        <div class="form-group"><label for="reg-sector">Industry type</label><input id="reg-sector" maxlength="100"></div>
+                        <div class="form-group"><label for="reg-facility">Facility address</label><input id="reg-facility" maxlength="255"></div>
                     </div>
 
                     <button class="btn-primary btn-block" id="btn-register" onclick="register()">
@@ -196,7 +218,7 @@
         <div class="app-shell">
         <aside class="sidebar" id="app-sidebar"></aside>
         <main class="main-viewport">
-            <p role="status" class="subtitle" style="margin: 0 0 16px; padding: 12px; border: 1px solid currentColor; border-radius: 8px;">Dashboard, device, map, forecast and report examples use sample data unless explicitly labelled as backend-provided. Real household records and provider availability are shown in Households and Live Data.</p>
+            <p role="status" class="subtitle demo-notice" style="margin: 0 0 16px; padding: 12px; border: 1px solid currentColor; border-radius: 8px;">Dashboard, device, map, forecast and report examples use sample data unless explicitly labelled as backend-provided. Real household records and provider availability are shown in Households and Live Data.</p>
 
             <!-- ==================== CONSUMER: 1. DASHBOARD VIEW ==================== -->
             <section id="view-dashboard" class="app-view">
@@ -874,5 +896,6 @@
     <script src="households.js"></script>
     <script src="providers-utils.js"></script>
     <script src="providers.js"></script>
+    <script src="live-workspace.js"></script>
 </body>
 </html>

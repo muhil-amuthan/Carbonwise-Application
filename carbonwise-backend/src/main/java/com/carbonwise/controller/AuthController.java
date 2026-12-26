@@ -2,6 +2,7 @@ package com.carbonwise.controller;
 
 import com.carbonwise.dto.AuthDTO;
 import com.carbonwise.service.AuthService;
+import com.carbonwise.service.FirebaseIdentityService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -14,6 +15,17 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final FirebaseIdentityService firebase;
+
+    @GetMapping("/firebase/config")
+    public ResponseEntity<Map<String, String>> firebaseConfig() {
+        return ResponseEntity.ok(firebase.webConfig());
+    }
+
+    @PostMapping("/firebase/login")
+    public ResponseEntity<AuthDTO.AuthResponse> firebaseLogin(@RequestBody Map<String, String> request) {
+        return ResponseEntity.ok(authService.googleLogin(request.get("idToken")));
+    }
 
     @PostMapping("/login")
     public ResponseEntity<AuthDTO.AuthResponse> login(@RequestBody AuthDTO.LoginRequest request) {

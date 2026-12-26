@@ -10,8 +10,8 @@ class AuthRepository {
     return _authService.login(email: email, password: password);
   }
 
-  Future<Map<String, dynamic>> register(String name, String email, String password, String role) {
-    return _authService.register(name: name, email: email, password: password, role: role);
+  Future<Map<String, dynamic>> register(String name, String email, String password, String role, {required Map<String, dynamic> details}) {
+    return _authService.register(name: name, email: email, password: password, role: role, details: details);
   }
 
   Future<bool> verifyOTP(String email, String otp) {

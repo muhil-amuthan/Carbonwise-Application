@@ -20,6 +20,12 @@ public class HealthController {
     private final JdbcTemplate jdbcTemplate;
     private final AiServiceClient aiServiceClient;
 
+    @GetMapping("/")
+    public ResponseEntity<Map<String, Object>> root() {
+        return ResponseEntity.ok(Map.of("service", "CarbonWise API", "status", "running",
+            "health", "/health", "frontend", "https://carbonwise-application.vercel.app"));
+    }
+
     @GetMapping({"/health", "/api/health"})
     public ResponseEntity<Map<String, Object>> health() {
         boolean dbUp = checkDatabase();
