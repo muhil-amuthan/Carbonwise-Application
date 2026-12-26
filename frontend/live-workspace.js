@@ -2,6 +2,30 @@
 (function () {
   const demoSwitch = window.switchView;
   const demoEnter = window.enterApp;
+  const demoLogin = window.loginAsDemo;
+  const demoKey = "carbonwise_demo_used_v1";
+  let demoUsedThisPage = false;
+  function demoConsumed() {
+    try { return demoUsedThisPage || localStorage.getItem(demoKey) === "1"; }
+    catch (_) { return demoUsedThisPage; }
+  }
+  function updateDemoAccess() {
+    const element = document.getElementById("demo-access");
+    if (element) element.hidden = demoConsumed();
+  }
+  function consumeDemo() {
+    demoUsedThisPage = true;
+    try { localStorage.setItem(demoKey,"1"); } catch (_) { /* session fallback */ }
+    updateDemoAccess();
+  }
+  window.markCarbonWiseDemoConsumed = consumeDemo;
+  window.loginAsDemo = function(role) {
+    if (demoConsumed()) { showToast("Your demo has already been used. Sign in or create an account to continue.","info"); return; }
+    consumeDemo();
+    demoLogin(role);
+  };
+  document.addEventListener("DOMContentLoaded", updateDemoAccess);
+  updateDemoAccess();
   const esc = v => String(v ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
   const fmt = (v, unit = "") => v === null || v === undefined || !Number.isFinite(Number(v)) ? "—" : Number(v).toLocaleString(undefined,{maximumFractionDigits:1}) + (unit ? " " + unit : "");
   const live = () => currentUser && !currentUser.demo;
@@ -32,6 +56,7 @@
       document.getElementById("live-status-text").textContent="Demo dashboard";
       demoEnter(); return;
     }
+    consumeDemo();
     document.getElementById("auth-screen").classList.add("hidden");
     app.classList.remove("hidden");
     document.getElementById("nav-user-name").textContent=currentUser.name;

@@ -270,6 +270,7 @@ async function register() {
         }
         const data = await res.json();
         if (!data.userId || !data.token) { showToast("Unexpected registration response.", "error"); return; }
+        if (typeof window.markCarbonWiseDemoConsumed === "function") window.markCarbonWiseDemoConsumed();
         if (pendingGoogleToken) {
             pendingGoogleToken = null;
             document.getElementById("reg-password-group").classList.remove("hidden");
