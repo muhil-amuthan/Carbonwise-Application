@@ -90,3 +90,7 @@ git push
 
 After that, every push builds the APK automatically. Download it from the
 workflow run's **Artifacts** section (`carbonwise-release-apk`).
+
+## Android Google sign-in
+
+Google sign-in uses the public Firebase web OAuth client ID and Web API key. For Android, register the APK's actual package (`com.example.carbonwise_mobile`) and signing certificate SHA-1 (and SHA-256) in the same Firebase project. The build workflow prints the certificate fingerprints. The CI fallback debug-signed APK is for testing only; each distinct signing certificate needs its own registered fingerprint, and production distribution needs a stable owner-controlled release key. Never commit a signing keystore or password. Google sign-in first verifies the Google identity through Firebase, then either opens the existing CarbonWise session or requires a role-specific profile for first-time accounts.

@@ -10,6 +10,11 @@ class AuthRepository {
     return _authService.login(email: email, password: password);
   }
 
+  Future<Map<String, dynamic>> googleLogin(String idToken) => _authService.googleLogin(idToken);
+
+  Future<Map<String, dynamic>> registerGoogle(String name, String email, String idToken, String role, {required Map<String, dynamic> details}) =>
+      _authService.registerGoogle(name: name, email: email, idToken: idToken, role: role, details: details);
+
   Future<Map<String, dynamic>> register(String name, String email, String password, String role, {required Map<String, dynamic> details}) {
     return _authService.register(name: name, email: email, password: password, role: role, details: details);
   }
