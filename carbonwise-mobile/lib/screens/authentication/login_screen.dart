@@ -79,6 +79,26 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _handleGoogleLogin() async {
+    FocusScope.of(context).unfocus();
+    final auth = context.read<AuthProvider>();
+    final result = await auth.googleLogin();
+    if (!mounted) return;
+    switch (result) {
+      case GoogleLoginResult.success:
+        context.go('/dashboard');
+        break;
+      case GoogleLoginResult.profileRequired:
+        context.go('/register');
+        break;
+      case GoogleLoginResult.failed:
+        _showSnackBar(auth.error ?? 'Google sign-in could not be completed.', isError: true);
+        break;
+      case GoogleLoginResult.cancelled:
+        break;
+    }
+  }
+
   void _handleGuestMode() {
     FocusScope.of(context).unfocus();
     final authProvider = context.read<AuthProvider>();
@@ -272,6 +292,17 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 24),
 
+                Consumer<AuthProvider>(
+                  builder: (context, auth, _) => SizedBox(
+                    width: double.infinity, height: 50,
+                    child: OutlinedButton.icon(
+                      onPressed: auth.isLoading ? null : _handleGoogleLogin,
+                      icon: const Icon(Icons.account_circle_outlined),
+                      label: const Text('Continue with Google'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
                 // Divider: OR
                 Row(
                   children: [
@@ -321,7 +352,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     const Text("Don't have an account? ", style: TextStyle(color: Colors.white60)),
                     GestureDetector(
-                      onTap: () => context.go('/register'),
+                      onTap: () { context.read<AuthProvider>().cancelGoogleRegistration(); context.go('/register'); },
                       child: const Text(
                         'Register Now',
                         style: TextStyle(

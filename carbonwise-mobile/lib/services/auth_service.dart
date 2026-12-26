@@ -24,6 +24,22 @@ class AuthService {
     return data;
   }
 
+  Future<Map<String, dynamic>> googleLogin(String idToken) async {
+    final response = await _apiService.post('/api/auth/firebase/login', data: {'idToken': idToken});
+    final data = Map<String, dynamic>.from(response.data as Map);
+    await _saveTokensAndUser(data);
+    return data;
+  }
+
+  Future<Map<String, dynamic>> registerGoogle({required String name, required String email, required String idToken, required String role, required Map<String, dynamic> details}) async {
+    final response = await _apiService.post('/api/auth/register', data: {
+      'name': name.trim(), 'email': email.trim().toLowerCase(), 'firebaseIdToken': idToken, 'role': role, ...details,
+    });
+    final data = Map<String, dynamic>.from(response.data as Map);
+    await _saveTokensAndUser(data);
+    return data;
+  }
+
   Future<Map<String, dynamic>> register({
     required String name,
     required String email,
@@ -111,6 +127,10 @@ class AuthService {
   }
 
   Future<void> _saveTokensAndUser(Map<String, dynamic> data) async {
+    final token = data['token']?.toString() ?? '';
+    if (token.isEmpty || data['userId'] == null || data['role'] == null) {
+      throw ApiException(message: 'Invalid authentication response. Please try again.');
+    }
     final prefs = await SharedPreferences.getInstance();
     if (data['token'] != null) {
       await prefs.setString(AppConstants.tokenKey, data['token'].toString());

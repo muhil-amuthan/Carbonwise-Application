@@ -3,16 +3,24 @@ import '../core/constants/app_constants.dart';
 import '../models/user_model.dart';
 import '../repositories/auth_repository.dart';
 import '../services/api_service.dart';
+import '../services/google_auth_service.dart';
+
+enum GoogleLoginResult { success, profileRequired, cancelled, failed }
 
 class AuthProvider extends ChangeNotifier {
   final AuthRepository _authRepository;
+  final Future<GoogleIdentity?> Function() _googleSignIn;
   User? _user;
   bool _isLoading = false;
   bool _isAuthenticated = false;
   bool _isGuestMode = false;
   String? _error;
+  GoogleIdentity? _pendingGoogle;
+  GoogleIdentity? get pendingGoogle => _pendingGoogle;
+  void cancelGoogleRegistration() { _pendingGoogle = null; }
 
-  AuthProvider(this._authRepository);
+  AuthProvider(this._authRepository, {Future<GoogleIdentity?> Function()? googleSignIn})
+      : _googleSignIn = googleSignIn ?? (() => GoogleAuthService().signIn());
 
   User? get user => _user;
   bool get isLoading => _isLoading;
@@ -28,8 +36,9 @@ class AuthProvider extends ChangeNotifier {
     return e.toString().replaceAll('Exception: ', '');
   }
 
-  /// Real user login via Spring Boot API + Neon PostgreSQL
+  /// Real user login via Spring Boot API + PostgreSQL
   Future<bool> login(String email, String password) async {
+    _pendingGoogle = null;
     _isLoading = true;
     _error = null;
     _isGuestMode = false;
@@ -63,7 +72,63 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  /// Real user registration via Spring Boot API + Neon PostgreSQL
+  void _acceptGoogleSession(Map<String, dynamic> data, String email) {
+    _user = data['user'] is Map
+        ? _authRepository.parseUser(Map<String, dynamic>.from(data['user'] as Map))
+        : User(id: data['userId'].toString(), name: email.split('@').first, email: email, role: data['role'].toString());
+    _isAuthenticated = true;
+    _isGuestMode = false;
+    _pendingGoogle = null;
+  }
+
+  Future<GoogleLoginResult> googleLogin() async {
+    _pendingGoogle = null;
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final identity = await _googleSignIn();
+      if (identity == null) return GoogleLoginResult.cancelled;
+      try {
+        final data = await _authRepository.googleLogin(identity.idToken);
+        _acceptGoogleSession(data, identity.email);
+        return GoogleLoginResult.success;
+      } on ApiException catch (e) {
+        if (e.statusCode == 404) {
+          _pendingGoogle = identity;
+          return GoogleLoginResult.profileRequired;
+        }
+        rethrow;
+      }
+    } catch (e) {
+      _error = _formatError(e);
+      return GoogleLoginResult.failed;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> registerGoogle(String name, String role, {required Map<String, dynamic> details}) async {
+    final identity = _pendingGoogle;
+    if (identity == null) return false;
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final data = await _authRepository.registerGoogle(name.trim(), identity.email, identity.idToken, role, details: details);
+      _acceptGoogleSession(data, identity.email);
+      return true;
+    } catch (e) {
+      _error = _formatError(e);
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Real user registration via Spring Boot API + PostgreSQL
   Future<bool> register(String name, String email, String password, String role, {required Map<String, dynamic> details}) async {
     _isLoading = true;
     _error = null;
@@ -135,6 +200,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _pendingGoogle = null;
     await _authRepository.logout();
     _user = null;
     _isAuthenticated = false;

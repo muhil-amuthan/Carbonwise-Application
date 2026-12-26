@@ -27,6 +27,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _sector = TextEditingController();
   final _facility = TextEditingController();
   String _selectedRole = AppConstants.roleConsumer;
+  bool _googleRegistration = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
 
@@ -37,6 +38,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _emailController = TextEditingController();
     _passwordController = TextEditingController();
     _confirmPasswordController = TextEditingController();
+    final google = context.read<AuthProvider>().pendingGoogle;
+    _googleRegistration = google != null;
+    if (google != null) {
+      _nameController.text = google.name;
+      _emailController.text = google.email;
+    }
   }
 
   @override
@@ -73,30 +80,26 @@ class _RegisterScreenState extends State<RegisterScreen> {
     FocusScope.of(context).unfocus();
 
     final authProvider = context.read<AuthProvider>();
-    final success = await authProvider.register(
-      _nameController.text.trim(),
-      _emailController.text.trim(),
-      _passwordController.text,
-      _selectedRole,
-      details: {
-        'city': _city.text.trim(), 'phone': _phone.text.trim(),
-        if (_selectedRole == AppConstants.roleConsumer) ...{
-          'address': _address.text.trim(), 'meterNumber': _meter.text.trim(),
-          'householdSize': int.tryParse(_size.text.trim()),
-        },
-        if (_selectedRole == 'INDUSTRIAL') ...{
-          'companyName': _company.text.trim(), 'industryType': _sector.text.trim(),
-          'facilityAddress': _facility.text.trim(),
-        },
+    final details = <String, dynamic>{
+      'city': _city.text.trim(), 'phone': _phone.text.trim(),
+      if (_selectedRole == AppConstants.roleConsumer) ...{
+        'address': _address.text.trim(), 'meterNumber': _meter.text.trim(),
+        'householdSize': int.tryParse(_size.text.trim()),
       },
-    );
+      if (_selectedRole == 'INDUSTRIAL') ...{
+        'companyName': _company.text.trim(), 'industryType': _sector.text.trim(),
+        'facilityAddress': _facility.text.trim(),
+      },
+    };
+    final success = _googleRegistration
+        ? await authProvider.registerGoogle(_nameController.text.trim(), _selectedRole, details: details)
+        : await authProvider.register(_nameController.text.trim(), _emailController.text.trim(), _passwordController.text, _selectedRole, details: details);
 
     if (!mounted) return;
 
     if (success) {
-      _showSnackBar('Registration successful! Please login with your credentials.');
-      // Navigate to login screen so user can authenticate with the newly created account
-      context.go('/login');
+      _showSnackBar(_googleRegistration ? 'Account created successfully!' : 'Registration successful! Please login with your credentials.');
+      context.go(_googleRegistration ? '/dashboard' : '/login');
     } else {
       final errorMsg = authProvider.error ?? 'Registration failed. Please try again.';
       _showSnackBar(errorMsg, isError: true);
@@ -180,6 +183,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 // Email Input
                 TextFormField(
                   controller: _emailController,
+                  readOnly: _googleRegistration,
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                   style: const TextStyle(color: Colors.white),
@@ -231,6 +235,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   _detailField(_sector, 'Industry type'),
                   _detailField(_facility, 'Facility address'),
                 ],
+                if (!_googleRegistration) ...[
                 // Password Input
                 TextFormField(
                   controller: _passwordController,
@@ -278,6 +283,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 28),
 
+                ],
                 // Register Submit Button
                 Consumer<AuthProvider>(
                   builder: (context, auth, _) => SizedBox(
@@ -312,7 +318,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   children: [
                     const Text('Already have an account? ', style: TextStyle(color: Colors.white60)),
                     GestureDetector(
-                      onTap: () => context.go('/login'),
+                      onTap: () { context.read<AuthProvider>().cancelGoogleRegistration(); context.go('/login'); },
                       child: const Text(
                         'Sign In',
                         style: TextStyle(

@@ -88,6 +88,7 @@ class ApiService {
   ) async {
     final requestPath = err.requestOptions.path;
     final isAuthEndpoint = requestPath.contains('/auth/login') ||
+        requestPath.contains('/auth/firebase/login') ||
         requestPath.contains('/auth/register') ||
         requestPath.contains('/auth/refresh');
 
@@ -241,7 +242,9 @@ class ApiService {
   Future<Response> post(String path, {dynamic data}) async {
     try {
       final targetPath = _resolvePath(path);
-      return await _dio.post(targetPath, data: data);
+      final authRequest = targetPath.contains('/auth/');
+      return await _dio.post(targetPath, data: data, options: authRequest
+          ? Options(receiveTimeout: const Duration(seconds: 180)) : null);
     } catch (e) {
       throw _handleDioException(e);
     }
