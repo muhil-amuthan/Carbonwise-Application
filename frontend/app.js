@@ -69,7 +69,8 @@ function showToast(message, type = "success") {
     if (type === "warning") icon = "fa-bell text-yellow";
     if (type === "info") icon = "fa-info-circle text-cyan";
 
-    toast.innerHTML = `<i class="fas ${icon}"></i> <span>${message}</span>`;
+    toast.innerHTML = `<i class="fas ${icon}"></i> <span></span>`;
+    toast.querySelector("span").textContent = message;
     container.appendChild(toast);
 
     setTimeout(() => {
@@ -98,66 +99,54 @@ function togglePasswordVisibility(inputId, btn) {
     btn.innerHTML = `<i class="fas fa-${isPass ? "eye-slash" : "eye"}"></i>`;
 }
 
-function openForgotPassword() {
-    const email = document.getElementById("login-email").value.trim() || "user@carbonwise.com";
-    showToast(`Password reset instructions sent to ${email}`, "info");
+async function openForgotPassword() {
+    const email = document.getElementById("login-email").value.trim();
+    if (!email) { showToast("Enter your email address first.", "warning"); return; }
+    try {
+        const res = await fetch(`${API_BASE}/auth/forgotPassword`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email })
+        });
+        if (!res.ok) throw new Error("Password reset is currently unavailable.");
+        showToast("If your account exists, reset instructions will be sent.", "info");
+    } catch (_) {
+        showToast("Password reset is currently unavailable. Please try again later.", "error");
+    }
 }
 
 async function login() {
     const email = document.getElementById("login-email").value.trim();
-    const password = document.getElementById("login-password").value.trim();
-
-    if (!email || !password) {
-        showToast("Please enter email and password", "warning");
-        return;
-    }
+    const password = document.getElementById("login-password").value;
+    if (!email || !password) { showToast("Please enter email and password", "warning"); return; }
 
     const btn = document.getElementById("btn-login");
     btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Signing in...`;
     btn.disabled = true;
-
     try {
         const res = await fetch(`${API_BASE}/auth/login`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
+            method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ email, password })
         });
-
-        if (res.ok) {
-            const data = await res.json();
-            currentUser = {
-                id: data.userId || "user-1",
-                email: email,
-                name: data.name || email.split("@")[0],
-                role: data.role || "CONSUMER",
-                token: data.token
-            };
-        } else {
-            // Fallback for offline/demo credentials
-            currentUser = {
-                id: "user-1",
-                email: email,
-                name: email === "admin@carbonwise.com" ? "City Area Manager" : "Alex Rivera",
-                role: email === "admin@carbonwise.com" ? "CITY_ADMIN" : "CONSUMER",
-                token: "mock-jwt-token"
-            };
+        if (!res.ok) {
+            showToast(res.status === 401 || res.status === 403 ? "Invalid email or password." : "Sign-in unavailable. Please try again later.", "error");
+            return;
         }
+        const data = await res.json();
+        if (typeof data.token !== "string" || !data.token || !data.userId || !data.role) {
+            showToast("Unexpected authentication response. Please try again.", "error"); return;
+        }
+        currentUser = { id: data.userId, email, name: data.user?.name || email.split("@")[0],
+                        role: data.role, token: data.token, demo: false };
+        localStorage.setItem("carbonwise_user", JSON.stringify(currentUser));
+        localStorage.removeItem("cw_mode");
+        showToast(`Welcome back, ${currentUser.name}!`, "success");
+        enterApp();
     } catch (_) {
-        currentUser = {
-            id: "user-1",
-            email: email,
-            name: email === "admin@carbonwise.com" ? "City Area Manager" : "Alex Rivera",
-            role: email === "admin@carbonwise.com" ? "CITY_ADMIN" : "CONSUMER",
-            token: "mock-jwt-token"
-        };
+        showToast("Unable to connect to CarbonWise. Please try again later or use the demo.", "error");
+    } finally {
+        btn.innerHTML = `<span>Sign In</span> <i class="fas fa-arrow-right"></i>`;
+        btn.disabled = false;
     }
-
-    btn.innerHTML = `<span>Sign In</span> <i class="fas fa-arrow-right"></i>`;
-    btn.disabled = false;
-
-    localStorage.setItem("carbonwise_user", JSON.stringify(currentUser));
-    showToast(`Welcome back, ${currentUser.name}!`, "success");
-    enterApp();
 }
 
 function loginAsDemo(role) {
@@ -167,7 +156,7 @@ function loginAsDemo(role) {
             email: "admin@carbonwise.com",
             name: "Area Manager",
             role: "CITY_ADMIN",
-            token: "mock-admin-token"
+            token: "mock-demo-token", demo: true
         };
     } else {
         currentUser = {
@@ -175,7 +164,7 @@ function loginAsDemo(role) {
             email: "user@carbonwise.com",
             name: "Alex Rivera",
             role: "CONSUMER",
-            token: "mock-user-token"
+            token: "mock-demo-token", demo: true
         };
     }
 
@@ -187,34 +176,38 @@ function loginAsDemo(role) {
 async function register() {
     const name = document.getElementById("reg-name").value.trim();
     const email = document.getElementById("reg-email").value.trim();
-    const password = document.getElementById("reg-password").value.trim();
-
-    if (!name || !email || !password) {
-        showToast("Please fill all required fields", "warning");
-        return;
-    }
-
+    const password = document.getElementById("reg-password").value;
+    if (!name || !email || !password) { showToast("Please fill all required fields", "warning"); return; }
     const btn = document.getElementById("btn-register");
     btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Creating...`;
     btn.disabled = true;
-
     try {
-        await fetch(`${API_BASE}/auth/register`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
+        const res = await fetch(`${API_BASE}/auth/register`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name, email, password, role: "CONSUMER" })
         });
-    } catch (_) {}
-
-    btn.innerHTML = `<span>Create Account</span> <i class="fas fa-user-plus"></i>`;
-    btn.disabled = false;
-
-    showToast("Account created successfully! Please sign in.", "success");
-    showLogin();
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            showToast(res.status === 409 ? "An account already exists for this email." :
+                res.status === 400 ? (data.message || "Check your registration details.") :
+                "Registration unavailable. Please try again later.", "error");
+            return;
+        }
+        const data = await res.json();
+        if (!data.userId || !data.token) { showToast("Unexpected registration response.", "error"); return; }
+        showToast("Account created successfully! Please sign in.", "success");
+        showLogin();
+    } catch (_) {
+        showToast("Unable to connect to CarbonWise. Please try again later.", "error");
+    } finally {
+        btn.innerHTML = `<span>Create Account</span> <i class="fas fa-user-plus"></i>`;
+        btn.disabled = false;
+    }
 }
 
 function logout() {
     localStorage.removeItem("carbonwise_user");
+    localStorage.removeItem("cw_mode");
     currentUser = null;
     document.getElementById("app").classList.add("hidden");
     document.getElementById("auth-screen").classList.remove("hidden");
@@ -958,6 +951,7 @@ function openProfileModal() {
 }
 
 function switchRoleToggle() {
+    if (!currentUser?.demo) { showToast("Account roles are assigned by the server.", "info"); return; }
     if (currentUser.role === "CITY_ADMIN") {
         currentUser.role = "CONSUMER";
     } else {
@@ -986,6 +980,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (saved) {
         try {
             currentUser = JSON.parse(saved);
+            if (!currentUser || !currentUser.token || (String(currentUser.token).startsWith("mock") && currentUser.demo !== true)) {
+                localStorage.removeItem("carbonwise_user"); currentUser = null; return;
+            }
             enterApp();
         } catch (_) {
             currentUser = null;

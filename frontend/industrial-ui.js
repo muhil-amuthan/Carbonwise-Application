@@ -26,13 +26,13 @@
 
   window.loginAsDemo = function (role) {
     if (role === "CITY_ADMIN") {
-      currentUser = { id: "admin-1", email: "admin@carbonwise.com", name: "Area Manager", role: "CITY_ADMIN", token: "mock" };
+      currentUser = { id: "admin-1", email: "admin@carbonwise.com", name: "Area Manager", role: "CITY_ADMIN", token: "mock-demo-token", demo: true };
       appMode = "CONSUMER";
     } else if (role === "INDUSTRIAL") {
-      currentUser = { id: "ind-1", email: "plant@carbonwise.com", name: "Priya Natarajan", role: "INDUSTRIAL", org: "Guindy Precision Works", token: "mock" };
+      currentUser = { id: "ind-1", email: "plant@carbonwise.com", name: "Priya Natarajan", role: "INDUSTRIAL", org: "Guindy Precision Works", token: "mock-demo-token", demo: true };
       appMode = "INDUSTRIAL";
     } else {
-      currentUser = { id: "user-1", email: "user@carbonwise.com", name: "Alex Rivera", role: "CONSUMER", token: "mock" };
+      currentUser = { id: "user-1", email: "user@carbonwise.com", name: "Alex Rivera", role: "CONSUMER", token: "mock-demo-token", demo: true };
       appMode = "CONSUMER";
     }
     localStorage.setItem("carbonwise_user", JSON.stringify(currentUser));
@@ -101,7 +101,7 @@
 
   window.cwSetMode = function (m) {
     appMode = m;
-    if (currentUser) currentUser.role = m === "INDUSTRIAL" ? "INDUSTRIAL" : "CONSUMER";
+    if (currentUser?.demo) currentUser.role = m === "INDUSTRIAL" ? "INDUSTRIAL" : "CONSUMER";
     localStorage.setItem("cw_mode", m);
     buildNavTabs();
     buildSidebar();
@@ -333,23 +333,24 @@
 
   function renderProfilePage() {
     const u = currentUser || {};
+    const escapeAttr = value => String(value).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const saved = JSON.parse(localStorage.getItem("cw_profile") || "{}");
     document.getElementById("view-profile").innerHTML = `
-      <div class="view-header"><div><h1>Profile</h1><p class="subtitle">Editable identity, org, sustainability, notifications</p></div>
+      <div class="view-header"><div><h1>Profile</h1><p class="subtitle">Local demo/profile preferences (not synced to your account)</p></div>
       <div class="header-actions"><button class="btn-secondary" onclick="cwCancelProfile()">Cancel</button>
       <button class="btn-primary" onclick="cwSaveProfile()">Save changes</button></div></div>
       <div class="card">
         <div class="profile-form">
-          <div class="form-group"><label>Full name</label><input id="p-name" value="${saved.name || u.name || ""}"></div>
-          <div class="form-group"><label>Email</label><input id="p-email" value="${saved.email || u.email || ""}"></div>
-          <div class="form-group"><label>Phone</label><input id="p-phone" value="${saved.phone || "+91 98765 43210"}"></div>
-          <div class="form-group"><label>Organization</label><input id="p-org" value="${saved.org || u.org || "Guindy Precision Works"}"></div>
-          <div class="form-group"><label>Role</label><input id="p-role" value="${saved.role || "ESG Lead"}"></div>
-          <div class="form-group"><label>Location</label><input id="p-loc" value="${saved.loc || "Chennai"}"></div>
-          <div class="form-group"><label>Industry</label><input id="p-ind" value="${saved.ind || "Precision manufacturing"}"></div>
-          <div class="form-group"><label>Org size</label><input id="p-size" value="${saved.size || "240 employees"}"></div>
-          <div class="form-group"><label>Sustainability target</label><input id="p-tgt" value="${saved.tgt || "−25% CO₂ by 2027"}"></div>
-          <div class="form-group"><label>Monthly budget (₹)</label><input id="p-bud" type="number" value="${saved.bud || 1000000}"></div>
+          <div class="form-group"><label>Full name</label><input id="p-name" value="${escapeAttr(saved.name || u.name || "")}"></div>
+          <div class="form-group"><label>Email</label><input id="p-email" value="${escapeAttr(saved.email || u.email || "")}"></div>
+          <div class="form-group"><label>Phone</label><input id="p-phone" value="${escapeAttr(saved.phone || "+91 98765 43210")}"></div>
+          <div class="form-group"><label>Organization</label><input id="p-org" value="${escapeAttr(saved.org || u.org || "Guindy Precision Works")}"></div>
+          <div class="form-group"><label>Role</label><input id="p-role" value="${escapeAttr(saved.role || "ESG Lead")}"></div>
+          <div class="form-group"><label>Location</label><input id="p-loc" value="${escapeAttr(saved.loc || "Chennai")}"></div>
+          <div class="form-group"><label>Industry</label><input id="p-ind" value="${escapeAttr(saved.ind || "Precision manufacturing")}"></div>
+          <div class="form-group"><label>Org size</label><input id="p-size" value="${escapeAttr(saved.size || "240 employees")}"></div>
+          <div class="form-group"><label>Sustainability target</label><input id="p-tgt" value="${escapeAttr(saved.tgt || "−25% CO₂ by 2027")}"></div>
+          <div class="form-group"><label>Monthly budget (₹)</label><input id="p-bud" type="number" value="${escapeAttr(saved.bud || 1000000)}"></div>
         </div>
       </div>`;
   }
@@ -372,7 +373,7 @@
       currentUser.email = profile.email;
       document.getElementById("nav-user-name").innerText = profile.name;
     }
-    showToast("Profile updated successfully", "success");
+    showToast("Profile preferences saved on this device.", "success");
   };
   window.cwCancelProfile = function () { renderProfilePage(); showToast("Edits discarded", "info"); };
 
@@ -409,7 +410,7 @@
         "DEVICE STATUS",
         ...state.appliances.map((d) => "- " + d.name + " " + (d.isActive ? "ONLINE" : "STANDBY")),
         "",
-        "This file is a generated CarbonWise report."
+        "DEMO REPORT — illustrative values, not measured emissions."
       ];
       const pdf = buildSimplePdf(lines);
       const blob = new Blob([pdf], { type: "application/pdf" });
