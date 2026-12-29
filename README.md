@@ -1,151 +1,107 @@
-# CarbonWise – AI Carbon Intelligence Platform
+# CarbonWise · Forecasting grid carbon intensity
 
-> Multi-service carbon-intelligence platform combining a **Flutter** mobile app, **Spring Boot** REST API, **Python Flask + Random Forest** AI microservice, **PostgreSQL** database, and **ESP32 / Raspberry Pi MQTT** IoT firmware.
+CarbonWise estimates how carbon-intensive electricity will be over the next 1, 6, 12 and 24 hours. A Flask service produces forecasts, a Spring Boot API connects them to household and device data, and a Flutter client displays the results.
 
----
+[Evaluation report](carbonwise-ai/evaluation/rolling_origin_24h_summary.md) · [Run a forecast](#run-a-forecast) · [Architecture](ARCHITECTURE.md) · [API reference](API_DOCUMENTATION.md) · [Separate Streamlit calculator](https://github.com/muhil-amuthan/CarbonWise)
 
-## Project Links
+## Does the model beat a simple baseline?
 
-- **Live Demo:** Not publicly deployed yet. Follow local setup instructions below or deploy via [render.yaml](render.yaml).
-- **Source Code:** [GitHub Repository](https://github.com/muhil-amuthan/Carbonwise-Application)
-- **Final Readiness Report:** [FINAL_PROJECT_READINESS_REPORT.md](FINAL_PROJECT_READINESS_REPORT.md)
+A useful starting point for a 24-hour forecast is to assume tomorrow’s reading at this hour will match today’s. The [predictor](carbonwise-ai/prediction/predictor.py) averages that baseline with a random forest prediction, giving each a weight of 50%.
 
----
+The [evaluation script](carbonwise-ai/evaluation/rolling_origin_24h.py) compares the blend with the baseline in two different tests. Lower mean absolute error (MAE) means the forecasts were closer to observed values on average.
 
-## Scientific Scope & Data Honesty
+| Test | Valid hourly forecasts | Windows with lower MAE | Windows with lower RMSE |
+| --- | ---: | ---: | ---: |
+| Saved model on held-out dates | 3,435 | 3 of 5 | 5 of 5 |
+| Retraining on earlier data before each seasonal window | 9,591 | 4 of 5 | 4 of 5 |
 
-- **No live grid feed is configured** by default (`isLive: false`). `GET /api/prediction/live` honestly returns HTTP `503`.
-- **ML Forecast Proxy Scope:** The trained Random Forest models forecast carbon intensity (`gCO₂eq/kWh`) using the **All-India National Grid real-time SCADA generation mix** (`gridScope: "IN_NATIONAL_GRID_PROXY"`) paired with **Chennai ERA5 reanalysis weather** (13.11°N, 80.25°E). These are **not Tamil Nadu-only grid meter measurements**.
-- **Validated 24-Hour Blend:** `24h` forecasts use a fixed 50/50 blend (`0.5 * direct_24h_prediction + 0.5 * current_intensity`), `6h`/`12h` use direct RF models, and `1h` uses recursive RF (see [carbonwise-ai/evaluation/rolling_origin_24h_summary.md](carbonwise-ai/evaluation/rolling_origin_24h_summary.md)).
-- **IoT Telemetry:** No physical ESP32 hardware is connected in CI; APIs return empty/unavailable states when no recent readings exist rather than fabricated readings.
+The gains varied by season. From February to April 2026, the blend reduced MAE by 3.81%. From November 2025 to January 2026, it increased MAE by 2.43%. The [full results](carbonwise-ai/evaluation/rolling_origin_24h_summary.md) include excluded hours and per-window scores. The two tests cover overlapping dates.
 
----
+## What the numbers represent
 
-## Architecture Overview
+- **Grid scope** — The [dataset](carbonwise-ai/datasets/data_sources.md) pairs India’s national generation mix with ERA5 weather for Chennai. Results are a national proxy in g CO₂e/kWh. They cannot establish local Tamil Nadu grid intensity.
+- **Data freshness** — The forecasting service uses historical inputs by default. With no live feed, `/api/prediction/live` returns HTTP 503 and `/health` reports `liveDataAvailable: false`.
+- **Hardware** — Gateway tests use fixtures. Actual sensor readings require connected equipment and a configured broker.
 
-```text
-Flutter Mobile App (Android APK)
-        │  HTTPS (JWT)
-        ▼
-Spring Boot 3 API (carbonwise-backend, Render)
-   ├── PostgreSQL 15+ (Render PostgreSQL)
-   ├── Flask AI Service (carbonwise-ai, Render / Gunicorn, 5 RF models)
-   └── Optional MQTT Broker (TLS 8883) ◄── Raspberry Pi Gateway ◄── ESP32 Sensor / Relay Nodes
-```
+## Run a forecast
 
----
+The Python service can run on its own. Start with Python 3.12 and a trusted checkout of the [saved models](carbonwise-ai/saved_models/README.md). The commands below use a macOS or Linux shell.
 
-## Repository Structure
-
-| Path | Description |
-| --- | --- |
-| `carbonwise-ai/` | Python 3.12 Flask ML inference service, 5 production RF artifacts, backtests, datasets, `Dockerfile` |
-| `carbonwise-backend/` | Java 17 / Spring Boot 3.2.2 REST API, JWT security, JPA/PostgreSQL, SQL schema & migrations, `Dockerfile` |
-| `carbonwise-mobile/` | Flutter 3.24+ Android mobile application (`--dart-define=API_BASE_URL=...`) |
-| `carbonwise-iot/` | ESP32 firmware (`sensor_node.cpp`, `smart_plug_controller.cpp`, `ev_charger_controller.cpp`), Raspberry Pi `mqtt_gateway.py`, contract tests |
-| `frontend/` | Static web dashboard (Vanilla HTML/CSS/JS) |
-| `.github/workflows/` | `ci.yml` (Python + IoT + Maven + Flutter checks) and `build_apk.yml` (Release APK build) |
-| `render.yaml` | Render Blueprint for PostgreSQL + AI service + Spring Boot backend |
-| `.env.example` | Environment variable template (no real secrets) |
-
----
-
-## Quick Start (Clean Machine)
-
-### 1. Environment Variables
-Copy `.env.example` to `.env` and fill in your local values (never commit `.env`).
-Generate a 256-bit+ `JWT_SECRET`, e.g.:
 ```bash
-openssl rand -base64 48
+git clone https://github.com/muhil-amuthan/Carbonwise-Application.git
+cd Carbonwise-Application/carbonwise-ai
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-runtime.txt
+AI_SERVER_HOST=127.0.0.1 python -m api.app
 ```
 
-### 2. Database (PostgreSQL 15+)
-```bash
-createdb carbonwise
-psql -d carbonwise -f carbonwise-backend/sql/schema.sql
-# For existing databases, run incremental migration instead:
-# psql -d carbonwise -f carbonwise-backend/sql/migrations/V2__constraints_and_indexes.sql
-```
+In a second terminal, check model readiness and request a forecast.
 
-### 3. Python Flask AI Service (`carbonwise-ai/`)
-```bash
-cd carbonwise-ai
-python -m venv venv
-# Linux/macOS: source venv/bin/activate
-# Windows PowerShell: .\venv\Scripts\Activate.ps1
-pip install -r requirements-runtime.txt
-# Development server:
-python api/app.py
-# Production WSGI (Linux/Docker):
-# gunicorn --bind 0.0.0.0:5000 --workers 1 --threads 2 --timeout 60 api.app:app
-```
-Verify:
 ```bash
 curl http://127.0.0.1:5000/health
 curl http://127.0.0.1:5000/api/prediction/24h
 ```
-Run tests:
+
+If the health check returns 503, check the saved artifacts and the pinned versions in [requirements-runtime.txt](carbonwise-ai/requirements-runtime.txt). The 1-hour forecast uses recursive prediction, the 6- and 12-hour forecasts use direct models, and the 24-hour forecast uses the blend above.
+
+## Connect the application
+
+Start each set of commands at the repository root. Review [.env.example](.env.example) for configuration names. Keep credentials out of version control.
+
+### PostgreSQL and Spring Boot
+
+Use PostgreSQL 15+, Java 17 and Maven. The example creates a fresh local database on port 5432. For an existing database, review the [migrations](carbonwise-backend/sql/migrations/) and apply only those it needs.
+
 ```bash
-pip install pytest
-python -m pytest -v
+createdb -p 5432 carbonwise
+psql -p 5432 -d carbonwise -f carbonwise-backend/sql/schema.sql
 ```
 
-### 4. Spring Boot Backend (`carbonwise-backend/`)
-Requires Java 17+ and Maven 3.9+.
+Set `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` in your shell for a database user with access to that schema. The following example generates a temporary JWT signing key for local development. Use a stable private value in a deployed environment.
+
 ```bash
 cd carbonwise-backend
 export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/carbonwise
-export SPRING_DATASOURCE_USERNAME=postgres
-export SPRING_DATASOURCE_PASSWORD=<your-local-password>
-export JWT_SECRET=<min-32-char-random-secret>
+export JWT_SECRET="$(openssl rand -base64 48)"
 export AI_SERVER_URL=http://127.0.0.1:5000
 mvn test
 mvn spring-boot:run
 ```
-Verify: `curl http://127.0.0.1:8080/health`
 
-### 5. Flutter Mobile App (`carbonwise-mobile/`)
-Requires Flutter 3.24.x and Android SDK.
+The API listens on port 8080 by default. The explicit datasource URL above overrides the port in [application.yml](carbonwise-backend/src/main/resources/application.yml).
+
+### Flutter client
+
+Use the Flutter version pinned in [CI](.github/workflows/ci.yml) and the Android SDK. For map tiles, provide `MAPS_API_KEY` through the environment or `carbonwise-mobile/android/local.properties`.
+
 ```bash
 cd carbonwise-mobile
 flutter pub get
-flutter analyze
+flutter analyze --no-fatal-infos
 flutter test
-# Build release APK pointing to your deployed backend:
-flutter build apk --release --dart-define=API_BASE_URL=https://carbonwise-application.onrender.com/api
 ```
-Pass Google Maps API key via `MAPS_API_KEY` env var or `carbonwise-mobile/android/local.properties` (`MAPS_API_KEY=...`).
 
-### 6. IoT Gateway Contract Tests (`carbonwise-iot/`)
+For an APK, set `API_BASE_URL` to the reachable HTTPS address of your backend including `/api`, then run `flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"` from the mobile folder.
+
+### Forecast and gateway tests
+
+With the Python environment from the forecast example activated, run these checks from the repository root.
+
 ```bash
+python -m pip install pytest requests
+(cd carbonwise-ai && python -m pytest -v)
 python -m pytest -v carbonwise-iot/tests/test_gateway_contract.py
 ```
-For physical Raspberry Pi deployment, install `paho-mqtt` and `requests`, set `MQTT_*`, `BACKEND_API_URL`, and `IOT_API_KEY` env vars, then run `python carbonwise-iot/gateway/mqtt_gateway.py`.
 
----
+For the physical gateway, install `paho-mqtt` and `requests` on the Raspberry Pi. Configure `MQTT_*`, `BACKEND_API_URL` and `IOT_API_KEY` before running the [gateway](carbonwise-iot/gateway/mqtt_gateway.py). The [IoT directory](carbonwise-iot/) contains the ESP32 firmware and gateway tests.
 
-## Troubleshooting
+## Deployment and reference
 
-- **Maven `No plugin found for prefix 'spring-boot'`:** Always run Maven inside `carbonwise-backend/`.
-- **Spring Boot fails at startup with `JWT_SECRET must be configured`:** Export `JWT_SECRET` (≥ 32 UTF-8 bytes).
-- **AI service returns `503` on `/api/prediction/live`:** Expected behavior — no live grid feed is configured. Use `/api/prediction/{1,6,12,24}h`.
-- **AI service OOM on 512 MB container:** Keep `WEB_CONCURRENCY=1` (peak RSS ~445 MB with all 5 RF models loaded).
-- **Flutter map shows blank tiles:** Supply a valid Android Maps SDK key via `MAPS_API_KEY`.
-- **GitHub `GH007` email privacy rejection:** Configure Git with your GitHub noreply email (`git config user.email "<id>+<username>@users.noreply.github.com"`).
+- [Deployment guide](DEPLOYMENT.md) · [Render blueprint](render.yaml) · [Database schema](DATABASE_SCHEMA.md)
+- [Readiness report](FINAL_PROJECT_READINESS_REPORT.md) · [AI service audit](carbonwise-ai/evaluation/production_readiness_audit.md)
+- [Static web dashboard](frontend/) · [Mobile client](carbonwise-mobile/) · [Spring Boot backend](carbonwise-backend/)
 
----
+On a memory-constrained host, start with one Gunicorn worker (`WEB_CONCURRENCY=1`). Multiple workers each load their own model artifacts.
 
-## Documentation Index
-
-- [FINAL_PROJECT_READINESS_REPORT.md](FINAL_PROJECT_READINESS_REPORT.md)
-- [ARCHITECTURE.md](ARCHITECTURE.md)
-- [API_DOCUMENTATION.md](API_DOCUMENTATION.md)
-- [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)
-- [DEPLOYMENT.md](DEPLOYMENT.md)
-- [carbonwise-ai/evaluation/production_readiness_audit.md](carbonwise-ai/evaluation/production_readiness_audit.md)
-- [carbonwise-ai/datasets/data_sources.md](carbonwise-ai/datasets/data_sources.md)
-- [carbonwise-ai/saved_models/README.md](carbonwise-ai/saved_models/README.md)
-
-## License
-
-MIT License — see [LICENSE](LICENSE).
+[Muhil Amuthan M](https://github.com/muhil-amuthan) · [Portfolio](https://muhil-dev.vercel.app/) · [MIT license](LICENSE)
